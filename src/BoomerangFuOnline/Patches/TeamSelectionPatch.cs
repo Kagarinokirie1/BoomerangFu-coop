@@ -1,0 +1,32 @@
+using System.Collections.Generic;
+using System.Reflection;
+using HarmonyLib;
+
+namespace BoomerangFuOnline.Patches
+{
+    [HarmonyPatch(typeof(UIMatchSettingTeamsModule), "AssignPlayerToTeam")]
+    internal static class TeamSelectionPatch
+    {
+        private static void Prefix(ref bool updateBotTeams)
+        {
+            // 远端真人在大厅使用 Bot 槽，禁止本地自动分配覆盖他们选定的队伍。
+            if (Plugin.Instance?.Session?.Connected == true) updateBotTeams = false;
+        }
+    }
+
+    [HarmonyPatch]
+    internal static class TeamArrowPatch
+    {
+        private static IEnumerable<MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(UIArrow), "NudgeLeft");
+            yield return AccessTools.Method(typeof(UIArrow), "NudgeRight");
+        }
+
+        private static bool Prefix(UIArrow __instance)
+        {
+            // 队表可能在 UIArrow.Start 初始化前到达。只跳过缺少图片时的位移动画。
+            return Plugin.Instance?.Session?.Connected != true || __instance.GetRect() != null;
+        }
+    }
+}

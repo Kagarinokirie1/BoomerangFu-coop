@@ -1,0 +1,11 @@
+/*
+!/.gitignore
+!/README.md
+!/src/
+**/bin/
+**/obj/
+*.dll
+*.pdb
+*.log
+*.exe
+*.bak
