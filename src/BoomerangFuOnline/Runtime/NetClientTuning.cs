@@ -87,18 +87,18 @@ namespace BoomerangFuOnline.Runtime
                     }
                     else if (k == "interp")
                     {
-                        float ms;
                         if (float.TryParse(v, System.Globalization.NumberStyles.Float,
-                                System.Globalization.CultureInfo.InvariantCulture, out ms))
+                                System.Globalization.CultureInfo.InvariantCulture, out float saved))
                         {
-                            manualTier = NearestTier(ms / 1000f);
+                            // Save 写入秒，保留早期手填整数毫秒的配置。
+                            manualTier = NearestTier(saved > 1f ? saved / 1000f : saved);
                         }
                     }
                 }
                 Auto = restoreAuto;
-                TierIndex = manualTier;
-                NetSyncBehaviour.InterpDelay = Tiers[Auto ? 0 : manualTier];
-                _target = Tiers[Auto ? 0 : manualTier];
+                // 自动档从保守值起步，档号和实际目标必须一致，避免稳定后仍停在 100 毫秒。
+                TierIndex = Auto ? 0 : manualTier;
+                NetSyncBehaviour.InterpDelay = _target = Tiers[TierIndex];
             }
             catch (Exception ex)
             {

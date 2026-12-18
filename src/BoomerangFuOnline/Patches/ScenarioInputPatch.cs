@@ -1,11 +1,34 @@
 using HarmonyLib;
 namespace BoomerangFuOnline.Patches
 {
-    // 仅在三人演练开关存在时由 ScenarioCheck 覆盖本地控制器采样。
+    // 同一帧若已在 PlayerInput 读取前采集，跳过稍后由 Unity 触发的重复调用。
     [HarmonyPatch(typeof(RewiredController), "Update")]
     internal static class ScenarioInputPatch
     {
-        private static void Postfix(PlayerInput ___playerInput) => Runtime.ScenarioCheck.Inject(___playerInput);
+        private static RewiredController _sampled;
+        private static int _frame = -1;
+
+        internal static bool Sampled(RewiredController controller) =>
+            _frame == UnityEngine.Time.frameCount && ReferenceEquals(controller, _sampled);
+
+        private static bool Prefix(RewiredController __instance, out bool __state)
+        {
+            __state = !Sampled(__instance);
+            return __state;
+        }
+
+        private static void Postfix(RewiredController __instance, PlayerInput ___playerInput, bool __state)
+        {
+            if (!__state) return;
+            var s = Plugin.Instance?.Session;
+            if (s != null && s.Connected && s.Role == Net.NetRole.Client &&
+                ___playerInput && ___playerInput.player && ___playerInput.player.playerID == s.LocalPlayerId)
+            {
+                _sampled = __instance;
+                _frame = UnityEngine.Time.frameCount;
+            }
+            Runtime.ScenarioCheck.Inject(___playerInput);
+        }
     }
 
     // 记录实际播放水花或云雾的次数，区分动画启动和真正落入危险区域。

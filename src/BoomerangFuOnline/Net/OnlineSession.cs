@@ -111,8 +111,7 @@ namespace BoomerangFuOnline.Net
         // 整帧覆盖，然后把自己的 Dash/Attack/Throw 吃掉一帧就清）。所以：
         //   · 电平量（Move / ThrowHeld / HasDisc / 着火 …）丢一帧完全无所谓，下一帧就覆盖回来；
         //   · 一次性边缘（挥刀 / 扔镖 / 冲刺 / 招手）丢一帧就**永久丢了**，人按下的那一下白按。
-        // 所以补回来的旧帧不能拿去覆盖状态（会把代理拽回旧位置），只把它的边缘位 OR 进来，
-        // 合并成「一帧」交给上层 —— 上层 Push 一次、Update 里消费一次，不会连发。
+        // 同一帧按下的组合键一起交付。不同帧的瞬时动作依次交付，避免两次按下合成一次。
         private struct PeerFrameEntry
         {
             public ushort Seq;
@@ -201,7 +200,7 @@ namespace BoomerangFuOnline.Net
 
         /// <summary>
         /// 取某个槽位「这一帧要喂给代理的输入」。
-        /// 2.25.76：把补回来的旧帧合并进来 —— 状态取最新、边缘取并集，然后清空队列。
+        /// 每次只确认已交付的部分。冗余历史包不能重复触发已消费或仍在队列中的按键。
         /// </summary>
         public bool TryGetPeerInput(int slot, out InputFrame frame, out int seq)
         {
@@ -218,9 +217,18 @@ namespace BoomerangFuOnline.Net
                 return false;
             }
 
-            var merged = list[list.Count - 1].Frame;
+            int n = list.Count;
+            bool action = false;
+            for (int i = 0; i < list.Count; i++)
+            {
+                var f = list[i].Frame;
+                if (!f.Attack && !f.Dash && !f.Throw) continue;
+                if (action) { n = i; break; }
+                action = true;
+            }
+            var merged = list[n - 1].Frame;
             // 合并积压的按键时保留最后一次冲刺的方向，下份输入继续用实时摇杆。
-            for (int i = list.Count - 2; i >= 0; i--)
+            for (int i = n - 2; i >= 0; i--)
             {
                 if (!merged.Dash && list[i].Frame.Dash) merged.Move = list[i].Frame.Move;
                 merged.Dash |= list[i].Frame.Dash;
@@ -228,9 +236,8 @@ namespace BoomerangFuOnline.Net
                 merged.Throw |= list[i].Frame.Throw;
                 merged.Wave |= list[i].Frame.Wave;
             }
-            int n = list.Count;
-            _peerInputConsumed[key] = list[list.Count - 1].Seq;   // 先进闸门，再清队列
-            list.Clear();
+            _peerInputConsumed[key] = list[n - 1].Seq;
+            list.RemoveRange(0, n);
 
             frame = merged;
             seq = ++_peerInputConsume;

@@ -174,6 +174,10 @@ namespace BoomerangFuOnline.Runtime
                 return;
             }
 
+            // 原版动作已处理完，本帧发出输入和结果，避免快照提前确认尚未读取的按键。
+            SendLocalInputOnce();
+            if (Session.Role == NetRole.Host) SendSnapshotIfDue();
+
             // ★ 2.16.5：客机本机的「召回姿势」—— 原版遥控/召回时人是站着不动、举手姿势，
             // 而我们的客机本机 retrieveCharge 恒为 0（本地没有镖），原版那套表现不会自己出。
             // 放在 LateUpdate 里写，才能压过 Player.Update 里每帧的 SetBool(IsRetrieving,false)。

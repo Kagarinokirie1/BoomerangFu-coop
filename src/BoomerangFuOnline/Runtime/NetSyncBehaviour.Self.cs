@@ -76,13 +76,7 @@ namespace BoomerangFuOnline.Runtime
                 return;   // 过渡期不做权威收敛
             }
 
-            // ── 方案 1：自己的位置也完全由主机权威 + 插值驱动 ──
-            //
-            // 和远端代理走同一套：按 renderTime（当前 - 100ms）在相邻两帧之间插值。
-            //   · 位置和主机绝对一致（同一份数据，撞完完全重合）
-            //   · 过程连续（插值补间，不瞬移）
-            //   · 不追最新（不追 30Hz 的离散点，所以不回拉）
-            // 代价：自己的一切动作慢约 100ms —— 拿手感换一致性，这是硬性的。
+            // 先采样回放帧供动作、道具和地形使用。普通步行位置在下方单独取最近确认帧。
             float renderTime = Time.realtimeSinceStartup - InterpDelay;
             if (!SampleRemote(SlotMap.Unmirror(Session.LocalPlayerId), renderTime,
                               out var authPos, out float authRotZ, out _, out int authPower, out _, out _, out byte authExt, out var frame))
@@ -190,7 +184,7 @@ namespace BoomerangFuOnline.Runtime
 
 
             var authTarget = new Vector3(authPos.x, authPos.y, self.transform.position.z);
-            bool predicted = !jumped && !tunnel && PredictWalk(self, ref authTarget);
+            bool predicted = !jumped && !tunnel && PredictWalk(self, frame, ref authTarget);
             float selfDist = Vector2.Distance(
                 new Vector2(self.transform.position.x, self.transform.position.y),
                 new Vector2(authTarget.x, authTarget.y));

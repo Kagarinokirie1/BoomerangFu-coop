@@ -86,6 +86,7 @@ namespace BoomerangFuOnline.Runtime
 
         internal void RecordAttack(int id, bool left)
         {
+            if (ScenarioCheck.Keys) KeyScenario.Write("出刀", id, "挥刀");
             _attacks.TryGetValue(id, out var last);
             _attacks[id] = (unchecked((byte)(last.Sequence + 1)), left);
         }
@@ -215,7 +216,7 @@ namespace BoomerangFuOnline.Runtime
             ClearShieldFlash();
             _attacks.Clear();
             _lastAttackSeq.Clear();
-            _lastInputSeqBySlot.Clear();
+            _dispatch = default;
             _lastSnapshotSeq = -1;
             _lastClientPosSeq = -1;
             _errSum = 0f;
@@ -225,6 +226,29 @@ namespace BoomerangFuOnline.Runtime
 
         /// <summary>临时开关：验证"大厅卡死"是否由本循环引起</summary>
         private static readonly bool SuspendLoop = false;   // 恢复联机逻辑
+
+        private void SendSnapshotIfDue()
+        {
+            if (NetworkClock.Due(ref _snapshotTimer, Time.unscaledDeltaTime, SnapshotInterval))
+            {
+                // ★ 2.25.93：**单独兜住 SendSnapshot。**
+                // 以前它一抛异常，`Update` 后面那一大串（ClientPos/输入/结构检查）全被跳过，
+                // 而且异常只在 Unity 日志里一闪 —— 表现就是「客机快照 0/s，但 Ping 照回」。
+                try
+                {
+                    SendSnapshot();
+                    _snapSentCount++;
+                }
+                catch (System.Exception ex)
+                {
+                    _snapErrorCount++;
+                    if (_snapErrorCount <= 5)
+                    {
+                        Plugin.Log.LogError("[快照发送异常] 第 " + _snapErrorCount + " 次：" + ex);
+                    }
+                }
+            }
+        }
 
         private void Update()
         {
@@ -281,6 +305,7 @@ namespace BoomerangFuOnline.Runtime
                 Patches.ClientProxyDisguiseGuard.HostDisguise.Clear();
                 TunnelSync.Reset();
                 _lastSnapshotSeq = -1;
+                _dispatch = default;
                 _attackLatch = _dashLatch = _throwLatch = false;
             }
             Patches.HideLayoutPatch.Tick(Session);
@@ -304,10 +329,8 @@ namespace BoomerangFuOnline.Runtime
             ApplyShrink();
             ApplyDiscBoom();
             Patches.FallingFloorListPatch.Apply(Session);
-            PumpRemoteInput();
             // 镖的视觉同步：已改成"只造一个 SpriteRenderer"，不再复制整个 prefab
             DiscSync.Tick(Session, Time.unscaledDeltaTime);
-            SendLocalInputOnce();
 
             if (Session.Role == NetRole.Host)
             {
@@ -332,30 +355,7 @@ namespace BoomerangFuOnline.Runtime
             }
 
 
-            if (Session.Role == NetRole.Host)
-            {
-
-                if (NetworkClock.Due(ref _snapshotTimer, Time.unscaledDeltaTime, SnapshotInterval))
-                {
-                    // ★ 2.25.93：**单独兜住 SendSnapshot。**
-                    // 以前它一抛异常，`Update` 后面那一大串（ClientPos/输入/结构检查）全被跳过，
-                    // 而且异常只在 Unity 日志里一闪 —— 表现就是「客机快照 0/s，但 Ping 照回」。
-                    try
-                    {
-                        SendSnapshot();
-                        _snapSentCount++;
-                    }
-                    catch (System.Exception ex)
-                    {
-                        _snapErrorCount++;
-                        if (_snapErrorCount <= 5)
-                        {
-                            Plugin.Log.LogError("[快照发送异常] 第 " + _snapErrorCount + " 次：" + ex);
-                        }
-                    }
-                }
-            }
-            else if (Session.Role == NetRole.Client)
+            if (Session.Role == NetRole.Client)
             {
                 IngestSnapshot();
                 ApplyRespawnPos();

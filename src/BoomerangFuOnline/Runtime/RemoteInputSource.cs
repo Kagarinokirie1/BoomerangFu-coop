@@ -109,7 +109,8 @@ namespace BoomerangFuOnline.Runtime
                 Target.StopAiming();
         }
 
-        private void Update()
+        // 由 PlayerInput.Update 前缀调用，每次写入后立即交给原版读取。
+        internal void ApplyBeforeRead()
         {
             if (_input == null)
             {
@@ -202,25 +203,15 @@ namespace BoomerangFuOnline.Runtime
                 {
                     _input.inputThrowIsBlocked = false;
                 }
-                if (Target.IsAiming != wantAim)
+                // 有效按住从第一帧交给 Player.Aim，达到原版 aimStartTime 后才进入瞄准。
+                // 快速松开时也要清掉尚未达到门槛的计时，避免下次按住继承上次进度。
+                if (!wantAim && (Target.IsAiming || Target.aimTimer > 0f))
                 {
-                    if (!wantAim)
-                    {
-                        Target.IsAiming = false;
-                        Target.aimTimer = 0f;
-                        Target.aimPower = 0f;
-                    }
-                    Target.IsAiming = wantAim;
+                    Target.IsAiming = false;
+                    Target.aimTimer = 0f;
+                    Target.aimPower = 0f;
                 }
-                // ★ 2.7.1 修 4.2：箭头（aimAssistant）只在 Actor.Aim() 里这一段被点亮：
-                //     if (aimTimer >= aimStartTime) { if (!IsAiming) { IsAiming = true; aimAssistant.SetActive(true); … } … }
-                // 而我们上一行已经把 IsAiming 写成 true 了 → 那个 if (!IsAiming) 永远进不去 →
-                // 箭头一辈子停在 SetActive(false)。主机日志证据（2.7.0 A/B 那一次）：
-                //   IsAiming=True aimTimer=0.23→3.25 箭头=隐藏 上报ThrowHeld=True blocked=False HasDiscs=1
-                // 这里把那个分支该做的事补上：点亮/收起。位置、缩放、透明度仍然由 Actor.Aim() 每帧驱动。
-                // ★ 2.8.5：只在"瞄准状态真的变化"时碰箭头。
-                // 2.7.1 起这里是每帧调用，而 SyncAimArrow 在收起分支里每帧做一次反射 + 写 localPosition，
-                // 等于每帧把 transform 弄脏一次 —— 客机帧率从 ~112 掉到 ~73 里有它一份。
+                // 在原版处理的基础上检查代理箭头是否显示，并在松开后复位。
                 if (wantAim)
                 {
                     if (!_aimArrowShown && TryLightAimArrow())
@@ -250,7 +241,7 @@ namespace BoomerangFuOnline.Runtime
 
             // 瞄准诊断（2.5.4）：客机"边瞄边走"说明主机侧代理没进入瞄准。
             // 代理的瞄准完全由这里写入的 inputThrowHeld 驱动，所以这三个值一起看就能定案。
-            if (_applyDiscs && Target != null && Time.realtimeSinceStartup >= _aimDiagAt)
+            if (Diag.On && _applyDiscs && Target != null && Time.realtimeSinceStartup >= _aimDiagAt)
             {
                 _aimDiagAt = Time.realtimeSinceStartup + 0.5f;
                 string aimTimerText = "?";
@@ -279,7 +270,7 @@ namespace BoomerangFuOnline.Runtime
             }
 
 
-            if (_pending.Move.sqrMagnitude > 0.01f || _inputDiag++ % 120 == 0)
+            if (Diag.On && (_pending.Move.sqrMagnitude > 0.01f || _inputDiag++ % 120 == 0))
             {
                 Diag.Log(
                     $"[代理输入] {name} Move={_pending.Move} Attack={_pending.Attack} " +

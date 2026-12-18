@@ -28,51 +28,32 @@ namespace BoomerangFuOnline.Runtime
 
         private static float _holdDiagAt;
 
-        /// <summary>
-        /// 把对端输入喂给代理。
-        ///
-        /// 必须按包序号去重：以前每帧都 Push 最后一帧输入，代理消费完把 Throw 清零、
-        /// 下一帧又被推回 true，于是"扔飞镖"每帧重触发 —— 客机看到主机永远举着镖。
-        /// </summary>
-        private void PumpRemoteInput()
-        {
-            // ★ 2.25.9：**按代理自己的槽位取输入**。
-            //
-            // 以前是把唯一那份 `Session.RemoteInput` 推给**所有**代理 —— 只有一个客机时没问题，
-            // 第二个客机连上后会变成「两个代理吃同一份输入」（一起动、一起扔镖）。
-            // 现在每个代理按 `Target.playerID`（= 主机视角槽）取自己那一份，并按槽去重。
-            foreach (var kv in _remoteSources)
-            {
-                var source = kv.Value;
-                if (source == null || source.Target == null)
-                {
-                    continue;
-                }
-                int slot = source.Target.playerID;
-                InputFrame frame;
-                int seq;
-                if (!Session.TryGetPeerInput(slot, out frame, out seq))
-                {
-                    continue;
-                }
-                int last;
-                if (_lastInputSeqBySlot.TryGetValue(slot, out last) && last == seq)
-                {
-                    continue;   // 这一槽没有新帧
-                }
-                _lastInputSeqBySlot[slot] = seq;
-                source.Push(frame);
-            }
-        }
+        private int _polledFrame = -1;
 
-        private readonly Dictionary<int, int> _lastInputSeqBySlot = new Dictionary<int, int>();
+        internal void PrepareRemoteInput(Player player)
+        {
+            if (SuspendLoop || Session == null || !Session.Connected) return;
+            // 第一位代理读取前收一次包，不在每个槽重复轮询或推进网络计时器。
+            if (Session.Role == NetRole.Host && _polledFrame != Time.frameCount)
+            {
+                _polledFrame = Time.frameCount;
+                Session.PumpQuick();
+            }
+            int slot = player.playerID;
+            if (!Session.Connected || !_remoteSources.TryGetValue(slot, out var source) ||
+                !source || source.Target != player || !source.isActiveAndEnabled) return;
+            // 输入队列按序号去重，每个玩家只在原版真正读取时消费自己的帧。
+            if (Session.TryGetPeerInput(slot, out var frame, out _)) source.Push(frame);
+            source.ApplyBeforeRead();
+        }
 
         // ───────────────────────── 本地发送 ─────────────────────────
 
         /// <summary>客机侧箭头看门狗限流（2.7.1）。</summary>
         private static float _aimWatchAt;
 
-        private float _inputSendTimer;
+        private InputDispatch _dispatch;
+        internal void CaptureRelease() => _throwLatch = true;
         private bool _attackLatch;
         private bool _dashLatch;
         private Vector2 _dashMove;
@@ -120,7 +101,7 @@ namespace BoomerangFuOnline.Runtime
 
         private void SendLocalInputOnce()
         {
-            // 每帧都看一眼，把瞬时按键锁存住，40Hz 发送也不会漏
+            // 原版处理完本帧按键后再取瞄准、召回和瞬移状态。
             var gm0 = Singleton<GameManager>.Instance;
             if (gm0 != null)
             {
@@ -166,7 +147,6 @@ namespace BoomerangFuOnline.Runtime
                 }
             }
 
-            if (!NetworkClock.Due(ref _inputSendTimer, Time.unscaledDeltaTime, InputInterval)) return;
             SendLocalInput();
         }
 
@@ -187,9 +167,8 @@ namespace BoomerangFuOnline.Runtime
             {
                 return;
             }
-            // 有输入就立刻打，不等到 3 秒一次（之前的采样间隔把按键时刻全错过了）
-            bool hasInput = input.inputMove.sqrMagnitude > 0.01f;
-            if (hasInput || _selfInputDiag++ % 120 == 0)
+            // 避免普通移动时每个输入包都反射读取控制器、遍历所有玩家并写盘。
+            if (Diag.On && (input.inputMove.sqrMagnitude > 0.01f || _selfInputDiag++ % 120 == 0))
             {
                 var rwc = local.GetComponent<RewiredController>();
                 string rewiredId = "?";
@@ -265,7 +244,10 @@ namespace BoomerangFuOnline.Runtime
                     $"RemoteSource={(local.GetComponent<RemoteInputSource>() != null ? "有" : "无")}");
             }
 
-            bool reportThrowHeld = local.IsAiming || local.retrieveCharge > 0f;
+            // 只有原版已开始累计瞄准时间，才能在 IsAiming 置位之前提前通知房主。
+            // 接镖后被原版阻断的长按必须等玩家松键，避免重复瞄准。
+            bool reportThrowHeld = local.IsAiming || local.retrieveCharge > 0f ||
+                input.inputThrowHeld && !input.inputThrowIsBlocked && local.aimTimer > 0f && local.HasDiscs > 0;
             _throwReportDiag++;
             if (_throwReportDiag % 20 == 0)
             {
@@ -276,7 +258,7 @@ namespace BoomerangFuOnline.Runtime
                     $"input自身={(ReferenceEquals(input, local.playerInput) ? "同一个" : "不同对象")})");
             }
 
-            Session.SendInput(new InputFrame
+            var frame = new InputFrame
             {
                 // 冲刺与按下瞬间的方向一同发送，不能被松杆帧覆盖。
                 Move = _dashLatch && Time.realtimeSinceStartup >= Patches.ClientTeleportPatch.SuppressDashUntil
@@ -287,24 +269,6 @@ namespace BoomerangFuOnline.Runtime
                        : (input.inputDash || _dashLatch),
                 Attack = input.inputAttack || _attackLatch,
                 Throw = input.inputThrow || _throwLatch,
-                // 2.6.9：不用原始按键状态，改用"本机此刻是不是在瞄准"。
-                //
-                // 原版 Player.StopAiming 里有一句：
-                //     if (playerInput.inputThrowHeld) { inputThrowIsBlocked = true; inputThrowHeld = false; }
-                // 于是"按住不放跨过一次发射/召回"之后，这个键就被作废了，
-                // 客机上报的 ThrowHeld 一直是 false —— 主机上的代理永远进不了瞄准，箭头也就不出现。
-                // 用 IsAiming 上报可以绕开这套作废逻辑：本机真的在瞄，代理就跟着瞄。
-                // ★ 2.8.9：召回（客机上是一个独立的 L 键）也算"按住瞄准"。
-                //
-                // 客机按 L 召回时，inputThrowHeld 和 IsAiming 都是 false —— 于是上报出去
-                // ThrowHeld=False，主机上的代理永远进不了瞄准，姿势/箭头全都没有，松键也扔不出去。
-                // 主机日志证据：代理 #1 IsAiming=False aimTimer=0.00 箭头=隐藏 上报ThrowHeld=False（连续 5 秒）
-                // ★ 2.9.0：这里必须用上面已经取到的 input 组件，不能用 local.playerInput。
-                //
-                // Player.playerInput 是缓存的引用，角色重建/重开后可能指向旧对象 ——
-                // 客机日志里 [瞄准诊断] 客机本机 inputThrowHeld → True（读的是 GetComponent 的那个），
-                // 主机收到的却一直是 上报ThrowHeld=False（读的是 local.playerInput 那个）。
-                // 两个对象不是同一个，这就是"召回没姿势、松键扔不出去"一直修不掉的原因。
                 ThrowHeld = reportThrowHeld,
                 Wave = input.inputWave,
                 // 镖数上行：客机扔镖/捡镖/召回之后，主机上的代理要跟着变，
@@ -315,7 +279,9 @@ namespace BoomerangFuOnline.Runtime
                 HasShield = local.IsShielded,
                 // 客机没有实物镖，只上报按键意图，实际蓄力由主机的原版逻辑计算。
                 Retrieving = local.retrieveCharge > 0f || WantRemoteRetrieve(local, input),
-            });
+            };
+            if (_dispatch.Due(frame, Time.unscaledDeltaTime, InputInterval))
+                Session.SendInput(frame);
             _dashLatch = false;
             _attackLatch = false;
             _throwLatch = false;

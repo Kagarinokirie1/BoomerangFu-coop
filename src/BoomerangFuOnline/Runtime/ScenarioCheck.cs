@@ -12,6 +12,7 @@ namespace BoomerangFuOnline.Runtime
         internal static int SkirmishSeed { get; private set; }
         private static readonly string Mode = ReadMode();
         internal static bool Active => Mode != "";
+        internal static bool Keys => Mode == "keys";
         internal static bool Team => Mode == "team" || TeamKills;
         internal static bool TeamKills => Mode == "teamkills";
         internal static bool HideCatch => Mode == "hidecatch";
@@ -57,6 +58,8 @@ namespace BoomerangFuOnline.Runtime
             input.inputThrow = input.inputThrowHeld = input.inputWave = false;
             input.inputDash = input.inputAttack = false;
             if (_start == 0) return;
+            if (Keys) { KeyScenario.Inject(s, input, Time.realtimeSinceStartup - _start); return; }
+            if (Mode == "walk") { WalkScenario.Inject(s, input, Time.realtimeSinceStartup - _start); return; }
             if (Homing) { HomingScenario.Inject(input, Time.realtimeSinceStartup - _start); return; }
             if (Rules) { RuleScenario.Inject(input, Time.realtimeSinceStartup - _start); return; }
             if (HidePlay) { HideScenario.Inject(input, gm, Time.realtimeSinceStartup - _start); return; }
@@ -175,6 +178,7 @@ namespace BoomerangFuOnline.Runtime
             }
             string name = Water ? "LevelCityCanals" : Rules || Rematch || Late || Golden || GoldLoss || Team ? "LevelCrate" : TestRoller ? "LevelRollerSweep" : Mode == "floor" ? "LevelFalling" : Mode == "teleport" || Mode == "edge" || Mode == "frag" || Combat || Mode == "recall" || Mode == "skills" || Mode == "combo" || Mode == "replicas" || Mode == "dual" || Mode == "guard" || Mode == "elements" ? "LevelCrate" : "LevelCityManholeCircle";
             if (Homing) name = "LevelCrate";
+            if (Mode == "walk" || Keys) name = "LevelMiniIsland";
             var asset = lm.levelAssets.Find(a => a != null && a.path.EndsWith("/" + name + ".unity"));
             if (asset == null) { Plugin.Log.LogError("[场景演练] 缺少地图 " + name); return; }
             list[0] = asset;
@@ -215,6 +219,8 @@ namespace BoomerangFuOnline.Runtime
                 Plugin.Log.LogInfo($"[场景演练] 开始={Mode} 模式={Singleton<SettingsManager>.Instance.matchType} 组队={Singleton<SettingsManager>.Instance.teamMatch} 胜利={Singleton<SettingsManager>.Instance.GetVictoryCondition} 剩余命数={gm.players[0].numLivesLeft} 井数={Singleton<LevelManager>.Instance.level.allManholes.Length}");
             }
             float t = Time.realtimeSinceStartup - _start;
+            if (Keys) { KeyScenario.Tick(s, t); return; }
+            if (Mode == "walk") { WalkScenario.Tick(s, gm, t); return; }
             if (Homing) { HomingScenario.Tick(s, gm, t); return; }
             if (Rules) { RuleScenario.Tick(s, gm, t); return; }
             if (Team) { TeamScenario.Tick(s, gm, t); return; }

@@ -63,6 +63,7 @@ namespace BoomerangFuOnline.Runtime
         /// </summary>
         private static void SpawnFromPeerThrow(OnlineSession session)
         {
+            if (ScenarioCheck.Keys) KeyScenario.Write("房主", session.ThrowFromSlot, "投掷");
             // ★ 2.25.22：确认数按槽记 —— 这是"我扔了几颗"的对账依据，
             // 以前全局只有一个数，第二个客机的对账永远对不上。
             session.BumpThrowAck(session.ThrowFromSlot);

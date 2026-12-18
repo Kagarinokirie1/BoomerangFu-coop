@@ -26,7 +26,7 @@ namespace BoomerangFuOnline.Net
             if (_count < _samples.Length) _count++;
         }
 
-        internal Vector2 Integrate(ushort ack, float now)
+        internal Vector2 Integrate(ushort ack, float now, float inputInterval = 0f)
         {
             float x = 0, y = 0, end = now;
             for (int i = 1; i <= _count; i++)
@@ -35,6 +35,9 @@ namespace BoomerangFuOnline.Net
                 if (unchecked((short)(sample.Seq - ack)) <= 0) break;
                 if (end - sample.Time > 0.07f || now - sample.Time > 0.12f) break;
                 float dt = Math.Max(0, end - sample.Time);
+                // 发送当帧的时间差接近零，低延迟下下一帧就可能已经收到确认。
+                // 只为最新的未确认输入计入一个发送间隔，旧帧仍按各自的真实时长累计。
+                if (i == 1) dt = Math.Max(dt, inputInterval);
                 x += sample.Move.x * dt;
                 y += sample.Move.y * dt;
                 end = sample.Time;
