@@ -2,9 +2,9 @@
 
 让每位玩家在自己的电脑上运行《Boomerang Fu》，通过 **F1 联机面板**一起玩自由击杀、组队、捉迷藏和金色回旋镖。房主负责开房、设置规则和推进比赛，其他玩家各自选角、操作。
 
-**[下载 4.5.1 插件包](https://github.com/Kagarinokirie1/BoomerangFu-coop/releases/download/v4.5.1/BoomerangFuOnline-4.5.1.zip)** · [版本说明和校验文件](https://github.com/Kagarinokirie1/BoomerangFu-coop/releases/tag/v4.5.1) · [安装](#install) · [开赛](#play) · [排查问题](#help)
+**[首次安装 · 下载完整包](https://github.com/Kagarinokirie1/BoomerangFu-coop/releases/download/v4.5.3/BoomerangFuOnline-4.5.3-Full.zip)** · [已有 BepInEx 5 · 只更新插件](https://github.com/Kagarinokirie1/BoomerangFu-coop/releases/download/v4.5.3/BoomerangFuOnline-4.5.3-Update.zip) · [发布页和校验值](https://github.com/Kagarinokirie1/BoomerangFu-coop/releases/tag/v4.5.3)
 
-Windows x64 · Unity Mono · BepInEx 5 · 插件 4.5.1 · 协议 v27
+Windows x64 · Unity Mono · BepInEx 5 · 本文对应插件 4.5.3 · 协议 v27
 
 > 房间最多 **6 人，含房主**。建议先以 2～3 人开局。三人对局已经过回归测试，六人只验证过网络层加入和快照接收，尚未验证四至六人的完整比赛。
 
@@ -22,9 +22,9 @@ Windows x64 · Unity Mono · BepInEx 5 · 插件 4.5.1 · 协议 v27
 ## 所有人先安装
 
 1. 每人准备相同版本的 Windows 游戏。Steam 用户在库中右键游戏，选择「管理」→「浏览本地文件」。能看到 `Boomerang Fu.exe` 的目录就是游戏根目录。
-2. **首次安装**请下载 [BepInEx 5.4.23.6 Windows x64](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.6) 中的 `BepInEx_win_x64_5.4.23.6.zip`。将压缩包内容解压到游戏根目录，启动一次游戏再退出。已经装好 BepInEx 5 的玩家跳过这步。
-3. 退出游戏，解压上方的插件包，把其中的 `BepInEx` 文件夹合并到游戏根目录。更新时把旧 DLL 备份到 `plugins` 目录外，再覆盖同名文件。**不要下载 GitHub 自动生成的 Source code 来安装。**
-4. 启动游戏，主菜单里按 **F1** 打开面板。已显示时不用再按。所有人核对版本均为 **4.5.1**。即使协议号相同，4.5.0 也需要更新。
+2. **首次安装，或之前只复制了插件却打不开 F1**，下载上方的 **Full 完整包**。退出游戏，把压缩包里的内容直接解压到游戏根目录。`winhttp.dll` 和 `doorstop_config.ini` 应与 `Boomerang Fu.exe` 并排，`BepInEx` 文件夹也在这一层。完整包已含加载器和插件，只需解压一次。
+3. **已经装好 BepInEx 5**，只需下载 **Update 更新包**。退出游戏，把旧插件备份到 `plugins` 目录外，再将包内的 `BepInEx` 文件夹合并到游戏根目录。已有其他加载器或自定义配置时，先备份，避免覆盖。两个包选一个即可。GitHub 自动生成的 Source code 仅供查看源码。
+4. 启动游戏，主菜单里按 **F1** 打开面板。已显示时不用再按。所有人核对版本均为 **4.5.3**。即使协议号相同，4.5.2 也需要更新。
 
 安装正确时，文件位置如下。
 
@@ -39,7 +39,7 @@ Boomerang Fu/
       └─ BoomerangFuOnline.dll
 ```
 
-插件包不含游戏本体、DLC、BepInEx 或个人配置。卸载此插件时先退出游戏，再移走上面列出的 `BoomerangFuOnline.dll` 即可。
+完整包使用 [BepInEx 5.4.23.6 Windows x64](https://github.com/BepInEx/BepInEx/releases/tag/v5.4.23.6) 的原始加载文件，含 [Unity Doorstop 4.6.0](https://github.com/NeighTools/UnityDoorstop/tree/v4.6.0)。更新包只更新联机插件。两个包均不含游戏本体、DLC 或个人配置。卸载此插件时先退出游戏，再移走上面列出的 `BoomerangFuOnline.dll` 即可。
 
 <a id="lan"></a>
 ## 方式一 · 局域网
@@ -80,9 +80,9 @@ Boomerang Fu/
 
 每人登录各自的 Steam 账号，确认游戏许可可用、Steam 在线，从各自的 Steam 库启动游戏。所有加入者需要与房主互为好友，加入者之间不用互加。
 
-1. 房主打开 F1 →「Steam 好友」，保持「同时允许 UDP 客机加入」未勾选，点「创建好友房」。
+1. 房主打开 F1 →「Steam 好友」。只允许 Steam 好友加入时，取消默认勾选的「同时允许 UDP 客机加入」，点「创建好友房」。保留勾选则可创建混合房。
 2. 好友打开 F1 →「Steam 好友」→「刷新好友」，找到房主后点「加入房间」。
-3. 也可以由房主在好友旁点「发送邀请」。好友先在 Steam 接受邀请，再回到 F1 点「接受邀请」。房主重建房间后请刷新列表或使用新邀请。
+3. 也可以由房主在好友旁点「发送邀请」。好友先在 Steam 接受邀请，再回到 F1 点「接受邀请」。4.5.2 会在确认时核对邀请人当前发布的同版本房间。若从列表手动加入，房主重开后请先刷新列表。
 4. 房主核对 F1 名单，并查看每位好友旁的线路状态。纯好友房不用开隧道或转发端口。同版本的 Steam 好友可能直接从列表加入，请留意房间名单。
 
 | 线路状态 | 含义 |
@@ -96,7 +96,7 @@ Steam 会按网络情况选择线路，插件不能保证直连。三人房中�
 <a id="mixed"></a>
 ### 混合房 · Steam 和 UDP 同时加入
 
-Steam 房主在**建房前**勾选「同时允许 UDP 客机加入」，确认本地端口，点「创建混合房」。Steam 好友照常从好友列表加入，其余玩家按局域网或樱花步骤填写地址与端口。已经开了纯好友房时，需要先断开再建混合房，其他玩家重新加入。
+每次启动游戏，「同时允许 UDP 客机加入」默认勾选。Steam 房主确认本地端口（默认 27111）后点「创建混合房」。Steam 好友照常从好友列表加入，其余玩家按局域网或樱花步骤填写地址与端口。本次运行中切换页签或断开重建会保留手动选择。已开纯好友房时，需要先断开再勾选并创建混合房，其他玩家重新加入。
 
 > UDP 入口不做 Steam 好友验证。只把可达地址和端口发给信任的玩家，避免在公开聊天或 Issue 中贴出真实入口。没有 UDP 玩家时，使用纯好友房即可。
 
@@ -123,7 +123,7 @@ UU 将原来的「局域网联机」更名为「云联机」。目前尚未确�
 
 | 现象 | 优先检查 |
 | --- | --- |
-| 按 F1 无面板 | 核对根目录和 DLL 层级，检查是否误装了 BepInEx 6、x86 版或重复 DLL。在 `BepInEx/LogOutput.log` 中搜索 `Boomerang Fu Online v4.5.1`。 |
+| 按 F1 无面板 | 核对根目录的两个启动文件和 `BepInEx/core/BepInEx.Preloader.dll` 是否齐全，检查是否误装了 BepInEx 6、x86 版或重复 DLL。在 `BepInEx/LogOutput.log` 中搜索 `Boomerang Fu Online v4.5.3`。 |
 | 「Steam 好友」是灰色 | 看面板给出的具体原因。检查账号在线、游戏许可、Steam 库安装路径和启动方式。 |
 | 刷不到好友房 | 全员核对插件版本和好友关系，房主先建房。先退出旧房间，再刷新或接受新邀请。 |
 | UDP 一直连接中 | 确认房主开的是 UDP 房或混合房，地址和端口分开填。外网用隧道入口，内网用房主内网 IPv4。域名异常时可改试对应 IPv4。检查游戏的防火墙放行范围，无需关闭整个防火墙。 |
@@ -132,7 +132,7 @@ UU 将原来的「局域网联机」更名为「云联机」。目前尚未确�
 
 ## 验证范围与源码
 
-4.5.1 已通过 149 项网络检查以及三端本机 UDP 回环。项目有三人异地 UDP 使用记录。Steam 好友与混合线路使用模拟 Steam 环境做过测试，真实跨账号 Steam 直连和 UU 云联机仍待验证。
+4.5.3 已通过 156 项网络检查和 5 项模拟面板检查。项目有三人异地 UDP 使用记录。4.5.1 有两位 Steam 好友通过列表加入并直连的实战记录。4.5.2 邀请修复通过模拟 Steam 测试，双账号邀请和 UU 云联机仍待实测。
 
 源码位于 [src/BoomerangFuOnline](src/BoomerangFuOnline)。开发者需自行提供相同版本游戏的 `Boomerang Fu_Data/Managed` 和 BepInEx 的 `BepInEx/core`。安装 .NET SDK 后，在源码根目录运行以下命令，将 `GameDir` 换成自己的游戏根目录。
 

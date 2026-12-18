@@ -204,7 +204,10 @@ namespace BoomerangFuOnline.Runtime
 
         internal void Dismiss() { Pending = default; Inviter = null; ShowInvite = false; }
 
-        internal void Join(SteamRoom room)
+        internal void AcceptInvite() => Join(Pending, true);
+        internal void Join(SteamRoom room) => Join(room, false);
+
+        private void Join(SteamRoom room, bool acceptingInvite)
         {
             if (Unavailable != null || _session.Role != NetRole.None || room.Host == 0) return;
             try
@@ -212,15 +215,27 @@ namespace BoomerangFuOnline.Runtime
                 if (!IsFriend(room.Host)) { Notice = "请先确认双方是 Steam 好友。"; return; }
                 var id = new CSteamID(room.Host);
                 string current = SteamFriends.GetFriendRichPresence(id, "connect");
-                if (!string.IsNullOrEmpty(current) && current != room.Connect)
+                bool changed = !string.IsNullOrEmpty(current) && current != room.Connect;
+                if (changed)
                 {
-                    Notice = "房间已经改变，请刷新好友列表。";
-                    return;
+                    // 邀请回调和好友状态独立到达。只有主动接受邀请才可跟随同一好友的新频道。
+                    if (!acceptingInvite)
+                    {
+                        Notice = "房间已经改变，请刷新好友列表。";
+                        return;
+                    }
+                    if (!SteamRoom.TryParse(current, room.Host, out var published))
+                    {
+                        Notice = "无法确认邀请人的房间，请核对双方版本并重新邀请。";
+                        return;
+                    }
+                    room = published;
                 }
                 if (!_session.StartSteam(new SteamPeer(this, room, false), Clean(SteamFriends.GetPersonaName()))) return;
                 Dismiss();
                 _started = Time.realtimeSinceStartup;
                 Notice = null;
+                if (changed) Plugin.Log.LogInfo("[Steam] 邀请频道已变化，已向同一好友当前发布的房间发起连接");
             }
             catch (Exception ex) { Failed(ex); }
         }

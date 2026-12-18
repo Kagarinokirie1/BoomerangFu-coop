@@ -7,7 +7,9 @@ namespace BoomerangFuOnline.UI
 {
     public sealed partial class OnlinePanel
     {
-        private bool _steamTab, _wasActive, _allowUdp;
+        private bool _steamTab, _wasActive;
+        // 默认允许混合建房。本次运行中保留房主选择，切页和断开都不重置。
+        private bool _allowUdp = true;
         private bool? _lastSteamAvailable;
         private Vector2 _scroll, _friendsScroll;
         private string _search = "";
@@ -19,7 +21,7 @@ namespace BoomerangFuOnline.UI
             if (link == null) return;
             if (!link.Available)
             {
-                _steamTab = _allowUdp = false;
+                _steamTab = false;
                 return;
             }
             if (!link.ShowInvite) return;
@@ -33,11 +35,7 @@ namespace BoomerangFuOnline.UI
         {
             var link = Plugin.Instance.Friends;
             bool idle = Session.Role == NetRole.None;
-            if (!idle)
-            {
-                _allowUdp = false;
-                _steamTab = Session.Steam != null && link.Available;
-            }
+            if (!idle) _steamTab = Session.Steam != null && link.Available;
             if (!link.Available) _steamTab = false;
             bool enabled = GUI.enabled;
             var tint = GUI.color;
@@ -46,7 +44,7 @@ namespace BoomerangFuOnline.UI
             {
                 GUI.enabled = enabled && idle;
                 if (GUILayout.Toggle(!_steamTab && Session.Steam == null, "UDP 地址", GUI.skin.button) && GUI.enabled)
-                    _steamTab = _allowUdp = false;
+                    _steamTab = false;
                 GUI.enabled = enabled && idle && link.Available;
                 if (!link.Available) GUI.color = new Color(0.62f, 0.62f, 0.62f, tint.a);
                 if (GUILayout.Toggle(_steamTab, "Steam 好友", GUI.skin.button) && GUI.enabled) _steamTab = true;
@@ -104,7 +102,7 @@ namespace BoomerangFuOnline.UI
             {
                 GUILayout.BeginHorizontal();
                 GUILayout.Label(link.Inviter + " 邀请你加入好友房");
-                if (GUILayout.Button("接受邀请", GUILayout.Width(90))) link.Join(link.Pending);
+                if (GUILayout.Button("接受邀请", GUILayout.Width(90))) link.AcceptInvite();
                 if (GUILayout.Button("忽略", GUILayout.Width(60))) link.Dismiss();
                 GUILayout.EndHorizontal();
             }
@@ -113,7 +111,6 @@ namespace BoomerangFuOnline.UI
             {
                 int port = _allowUdp ? ParsePort() : 0;
                 if (port >= 0) link.Host(_allowUdp ? (int?)port : null);
-                if (Session.Steam != null) _allowUdp = false;
             }
             if (GUILayout.Button("刷新好友", GUILayout.Height(26))) link.Refresh();
             GUILayout.Label("搜索", GUILayout.Width(36));
