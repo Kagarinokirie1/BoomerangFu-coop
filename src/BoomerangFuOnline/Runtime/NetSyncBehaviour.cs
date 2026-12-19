@@ -87,6 +87,8 @@ namespace BoomerangFuOnline.Runtime
         internal void RecordAttack(int id, bool left)
         {
             if (ScenarioCheck.Keys) KeyScenario.Write("出刀", id, "挥刀");
+            if (ScenarioCheck.AwardTest != "" && Session.Role == NetRole.Host)
+                Plugin.Log.LogInfo($"[重开出刀] 回合={Session.LoadedRound} 槽={id}");
             _attacks.TryGetValue(id, out var last);
             _attacks[id] = (unchecked((byte)(last.Sequence + 1)), left);
         }
@@ -227,9 +229,11 @@ namespace BoomerangFuOnline.Runtime
         /// <summary>临时开关：验证"大厅卡死"是否由本循环引起</summary>
         private static readonly bool SuspendLoop = false;   // 恢复联机逻辑
 
+        private int _actionFrame = -1;
+
         private void SendSnapshotIfDue()
         {
-            if (NetworkClock.Due(ref _snapshotTimer, Time.unscaledDeltaTime, SnapshotInterval))
+            if (InputDispatch.SnapshotDue(ref _snapshotTimer, Time.unscaledDeltaTime, SnapshotInterval, _actionFrame == Time.frameCount))
             {
                 // ★ 2.25.93：**单独兜住 SendSnapshot。**
                 // 以前它一抛异常，`Update` 后面那一大串（ClientPos/输入/结构检查）全被跳过，
@@ -320,7 +324,7 @@ namespace BoomerangFuOnline.Runtime
 
             TickNameTags();
             CheckDeaths();
-            ApplyMatchQuit();
+            if (ApplyMatchQuit()) return;
             ApplyRoundEnd();
             ApplySelfShield();
             HostAutoBalanceShield();

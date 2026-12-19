@@ -107,6 +107,9 @@ namespace BoomerangFuOnline.Net
         {
             RequiredMaps = null;
             MapJoinRejected = false;
+            CharacterJoinRejected = false;
+            RequiredCharacters = 0;
+            _roomCharacters = AllCharacters;
             _clientSlots.Clear();   // 2.25.94：会话 id 映射跟着会话一起清
             _peer.Stop();
             if (Steam != null) _peer = new UdpPeer();
@@ -192,6 +195,7 @@ namespace BoomerangFuOnline.Net
             }));
             PacketsSent++;
 
+            InputSent?.Invoke(seq);
             _inHist2 = _inHist1;
             _inHist1 = frame;
             if (_inHistCount < 2)

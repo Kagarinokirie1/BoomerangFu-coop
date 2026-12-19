@@ -9,6 +9,18 @@ namespace BoomerangFuOnline.Patches
         private static readonly System.Reflection.MethodInfo Sample =
             AccessTools.Method(typeof(RewiredController), "Update");
 
+        // 原版已处理冲刺、瞬移与瞄准，本地动作可以立即上行，避免等待其他组件和动画。
+        [HarmonyPriority(Priority.Last)]
+        private static void Postfix(PlayerInput __instance)
+        {
+            var plugin = Plugin.Instance;
+            var s = plugin?.Session;
+            if (s?.Role != NetRole.Client || !s.Connected || !s.WorldReady || !plugin.Sync ||
+                !__instance.player || __instance.player.playerID != s.LocalPlayerId ||
+                Singleton<GameManager>.Instance.gameState != GameManager.GameState.Playing) return;
+            plugin.Sync.SendLocalInputOnce();
+        }
+
         [HarmonyPriority(Priority.First)]
         private static void Prefix(PlayerInput __instance)
         {

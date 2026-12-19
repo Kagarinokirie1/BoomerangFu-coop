@@ -18,38 +18,6 @@ namespace BoomerangFuOnline.Patches
     [HarmonyPatch(typeof(UIMenuRoundEnd), "ResetScores")]
     internal static class ScoreRowOrderPatch
     {
-        /// <summary>ResetScores 之前抓下来的"各玩家已显示分数"。</summary>
-        private static System.Collections.Generic.Dictionary<int, int> _savedTotals;
-
-        /// <summary>
-        /// 必须在 Prefix 里抓：原生 ResetScores 内部会对每一行 Cleanup()，
-        /// 而 Cleanup 第一行就是 rowScore = new MatchScore() —— 等到 Postfix 再读，
-        /// 拿到的已经是清零后的 0（上一版就是这么白改的）。
-        /// </summary>
-        private static void Prefix(UIMenuRoundEnd __instance)
-        {
-            _savedTotals = null;
-            if (__instance == null || __instance.uiScoreRows == null)
-            {
-                return;
-            }
-            var saved = new System.Collections.Generic.Dictionary<int, int>();
-            for (int i = 0; i < __instance.uiScoreRows.Length; i++)
-            {
-                var row = __instance.uiScoreRows[i];
-                if (row != null && row.rowScore != null)
-                {
-                    int id = row.RowID;
-                    int total = row.rowScore.Total;
-                    if (!saved.ContainsKey(id) || saved[id] < total)
-                    {
-                        saved[id] = total;
-                    }
-                }
-            }
-            _savedTotals = saved;
-        }
-
         private static void Postfix(UIMenuRoundEnd __instance)
         {
             var plugin = Plugin.Instance;
@@ -85,15 +53,6 @@ namespace BoomerangFuOnline.Patches
                 return Runtime.PlayerLabels.SlotOf(a.playerID).CompareTo(Runtime.PlayerLabels.SlotOf(b.playerID));
             });
 
-            // ── 先记住每行"已经显示到第几分"，重排之后再放回去 ──
-            //
-            // UIScoreRow.Cleanup() 第一行就是 rowScore = new MatchScore()，
-            // 所以每次重排都会把"已显示分数"清零；而结算界面打开时 TallyRow()
-            // 是从 rowScore 一路加到 matchScores 的 —— 清零就等于把整条动画重播一遍，
-            // 表现就是"结算界面打开时点数从 0 一口气加到当前总分"。
-            // 主机端不重排（Role != Client 直接 return），所以那边看着是接着上次的值。
-            var remembered = _savedTotals ?? new System.Collections.Generic.Dictionary<int, int>();
-
             for (int i = 0; i < __instance.uiScoreRows.Length; i++)
             {
                 var row = __instance.uiScoreRows[i];
@@ -108,57 +67,13 @@ namespace BoomerangFuOnline.Patches
                     row.Cleanup();
                     row.SetupCharacter(p.playerID, p.playerType, p.character);
                     row.CreateScorePoints(sm.matchScoreGoal, __instance.uiScorePointPrefab);
-
-                    int lit = 0;
-                    if (gm.matchScores != null
-                        && gm.matchScores.TryGetValue(row.RowID, out var realScore)
-                        && realScore != null)
-                    {
-                        lit = realScore.Points;
-                    }
-                    else if (remembered.TryGetValue(row.RowID, out int rememberedLit))
-                    {
-                        lit = rememberedLit;
-                    }
-
-                    if (lit > 0)
-                    {
-
-                        row.rowScore.Points = lit;
-                        row.rowScore.Total = lit;
-                        try
-                        {
-                            var fPoints = typeof(UIScoreRow).GetField(
-                                "uiScorePoints",
-                                System.Reflection.BindingFlags.Instance
-                                | System.Reflection.BindingFlags.NonPublic
-                                | System.Reflection.BindingFlags.Public);
-                            var list = fPoints != null ? fPoints.GetValue(row) as System.Collections.IList : null;
-                            if (list != null)
-                            {
-                                for (int k = 0; k < list.Count && k < lit; k++)
-                                {
-                                    var point = list[k] as UIScorePoint;
-                                    if (point != null)
-                                    {
-                                        point.SetActive(active: true, animate: false);
-                                        point.ResetScaleAndIcon();
-                                    }
-                                }
-                            }
-                        }
-                        catch (System.Exception exPt)
-                        {
-                            Plugin.Log.LogWarning("[结算] 恢复圆点失败：" + exPt.Message);
-                        }
-                    }
                 }
                 else
                 {
                     row.gameObject.SetActive(false);
                 }
             }
-            Plugin.Log.LogInfo("[结算] 客机已按槽号重排行序（P1 在最上），并保留各行已显示的分数");
+            Plugin.Log.LogInfo("[结算] 客机已按槽号重排行序（P1 在最上），显示时再还原本轮起点");
         }
     }
 }

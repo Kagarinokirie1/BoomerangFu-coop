@@ -57,7 +57,9 @@ namespace BoomerangFuOnline.Runtime
         private static readonly int[] Seeds = { 1777754176, 1854670668, 601826316,
             966615079, 1217458317, 1442691705, 26951049 };
 
+        // 服装演练的第三场固定转门布局，防止等候观察时被机关夹死。
         internal static int Seed(int index, int fallback) =>
+            index == 2 && ScenarioCheck.AwardTest != "" ? 1299646193 :
             index == 0 && ScenarioCheck.SkirmishSeed > 0 ? ScenarioCheck.SkirmishSeed :
             ScenarioCheck.TestRoute && index >= 0 && index < Seeds.Length ? Seeds[index] : fallback;
 

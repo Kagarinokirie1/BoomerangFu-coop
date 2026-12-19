@@ -159,45 +159,39 @@ namespace BoomerangFuOnline.Runtime
         private int _lastMatchQuitSeq;
 
         /// <summary>客机：主机退出了比赛，这边也得回菜单（否则 gameState 会一直停在 Playing）。</summary>
-        private void ApplyMatchQuit()
+        private bool ApplyMatchQuit()
         {
-            if (Session.Role != NetRole.Client || Session.MatchQuitSeq == _lastMatchQuitSeq)
-            {
-                return;
-            }
-            _lastMatchQuitSeq = Session.MatchQuitSeq;
-
+            if (!QuitPending) return false;
             var gm = Singleton<GameManager>.Instance;
-            if (gm == null)
-            {
-                return;
-            }
-            // ★ 2.25.46：**比赛设置页的局状态同样是 Menu**，只判 gameState 会把
-            // 「主机在设置页点返回主菜单」整条吞掉，客机就停在设置页不动了。
-            // 所以再判一眼当前菜单：真的在主菜单上才不用退。
-            var uiQ = Singleton<UIManager>.Instance;
-            var curQ = uiQ != null ? uiQ.GetCurrentMenu() : null;
-            bool onMainScreen = curQ == null || curQ.MenuID == UIMenuBase.MenuType.Main;
-            if (gm.gameState == GameManager.GameState.Menu && onMainScreen)
-            {
-                return;   // 已经在主菜单里了，不用再退
-            }
-            Plugin.Log.LogInfo(
-                "[退出比赛] 收到主机退出通知，客机跟着回主菜单（局状态=" +
-                gm.gameState.ToString() + " 当前菜单=" + (curQ != null ? curQ.MenuID.ToString() : "无") + "）");
+            var ui = Singleton<UIManager>.Instance;
+            if (!gm || !ui || !ui.GetMenu(UIMenuBase.MenuType.Main)) return true;
+            int seq = Session.MatchQuitSeq;
             try
             {
-                var ui = Singleton<UIManager>.Instance;
-                if (ui != null)
-                {
+                var cur = ui.GetCurrentMenu();
+                Plugin.Log.LogInfo($"[退出比赛] 收到主机退出通知 序号={seq} 局状态={gm.gameState} 当前菜单={cur?.MenuID} 加载={Session.LoadingRound} 就绪={Session.LoadedRound}");
+                if (gm.gameState == GameManager.GameState.Menu && cur && cur.MenuID == UIMenuBase.MenuType.Main)
+                    Plugin.Instance.ResetMatchState();
+                else
                     ui.QuitMatch();
-                }
+                _lastMatchQuitSeq = seq;
             }
-            catch (System.Exception ex)
+            catch (Exception ex)
             {
                 Plugin.Log.LogWarning("[退出比赛] 客机退出失败：" + ex.Message);
             }
+            return true;
         }
+
+        internal bool QuitPending => Session.Role == NetRole.Client && Session.MatchQuitSeq != _lastMatchQuitSeq;
+
+        internal void ClearResults()
+        {
+            _matchEnded = false;
+            _matchEndedAt = _matchEndForcedAt = 0f;
+            _lastRoundEndSeq = Session?.RoundEndSeq ?? 0;
+        }
+
         private int _lastRoundEndSeq;
 
         /// <summary>

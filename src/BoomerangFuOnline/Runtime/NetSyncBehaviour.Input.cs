@@ -43,7 +43,13 @@ namespace BoomerangFuOnline.Runtime
             if (!Session.Connected || !_remoteSources.TryGetValue(slot, out var source) ||
                 !source || source.Target != player || !source.isActiveAndEnabled) return;
             // 输入队列按序号去重，每个玩家只在原版真正读取时消费自己的帧。
-            if (Session.TryGetPeerInput(slot, out var frame, out _)) source.Push(frame);
+            if (Session.TryGetPeerInput(slot, out var frame, out _))
+            {
+                source.Push(frame);
+                if (ScenarioCheck.AwardTest != "" && Session.Role == NetRole.Host && frame.Move.sqrMagnitude > 0.01f && !frame.Dash)
+                    Plugin.Log.LogInfo($"[重开移动] 回合={Session.LoadedRound} 槽={slot}");
+                if (frame.Attack || frame.Throw || frame.Dash) _actionFrame = Time.frameCount;
+            }
             source.ApplyBeforeRead();
         }
 
@@ -99,9 +105,13 @@ namespace BoomerangFuOnline.Runtime
             return false;
         }
 
-        private void SendLocalInputOnce()
+        private int _inputFrame = -1;
+
+        internal void SendLocalInputOnce()
         {
-            // 原版处理完本帧按键后再取瞄准、召回和瞬移状态。
+            // LateUpdate 在本地输入没有运行时兜底。定时器、投掷松键和历史队列一帧只推进一次。
+            if (SuspendLoop || _inputFrame == Time.frameCount) return;
+            _inputFrame = Time.frameCount;
             var gm0 = Singleton<GameManager>.Instance;
             if (gm0 != null)
             {

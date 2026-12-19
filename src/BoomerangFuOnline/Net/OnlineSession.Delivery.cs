@@ -28,11 +28,11 @@ namespace BoomerangFuOnline.Net
         }
         internal bool WorldReady => LoadedRound > 0 && LoadedRound == PendingLevelPathStamp;
 
-        private void QueueReliable(byte[] packet)
+        private void QueueReliable(byte[] packet, bool fastRetry = false)
         {
             foreach (var pair in _links)
             {
-                _peer.Send(pair.Key, pair.Value.Enqueue(packet, PendingLevelPathStamp, Time.realtimeSinceStartup));
+                _peer.Send(pair.Key, pair.Value.Enqueue(packet, PendingLevelPathStamp, Time.realtimeSinceStartup, fastRetry));
             }
         }
 
@@ -93,6 +93,9 @@ namespace BoomerangFuOnline.Net
                         return;
                     case PacketType.TeamPick:
                         ReceiveRound(from, inner, data);
+                        return;
+                    case PacketType.Clash:
+                        if (Role == NetRole.Client && WorldReady) ReadClash(data);
                         return;
                     case PacketType.ClientTeleport:
                         if (Role == NetRole.Host && WorldReady && _peerSlotMap.TryGetValue(from, out var slot))

@@ -47,15 +47,20 @@ namespace BoomerangFuOnline.UI
             if (GUI.Button(new Rect(396, 12, 68, 28), "返回", CharacterPickerStyles.Cell))
                 _pickerRequested = false;
 
+            int common = Session.CommonCharacters();
+            bool enabled = GUI.enabled;
             for (int i = 0; i < _characters.Count; i++)
             {
                 var type = _characters[i];
                 var cell = new Rect(15 + 76 * (i % Columns), 52 + 48 * (i / Columns), 70, 42);
                 var style = type == QuickMatch.MyChar ? CharacterPickerStyles.Selected : CharacterPickerStyles.Cell;
+                bool allowed = OnlineSession.Allows(common, (int)type);
+                GUI.enabled = enabled && allowed;
                 if (GUI.Button(cell, CharacterNames.Get(type), style)) SelectCharacter(type);
+                GUI.enabled = enabled;
             }
             GUI.Label(new Rect(16, _pickerRect.height - 38, 448, 28),
-                "点击角色即可切换，返回或按 Esc 保留当前选择。", CharacterPickerStyles.Hint);
+                "灰色角色尚未全员解锁。按 Esc 返回。", CharacterPickerStyles.Hint);
             GUI.DragWindow(new Rect(0, 0, 388, 46));
         }
 
@@ -64,6 +69,7 @@ namespace BoomerangFuOnline.UI
             _pickerRequested = false;
             // 房主可能在客机选人期间进入比赛设置。松开鼠标时再检查一次。
             if (Session.Role != _pickerRole || !CanChangeCharacter() || QuickMatch.MyChar == type) return;
+            if (!OnlineSession.Allows(Session.CommonCharacters(), (int)type)) return;
             QuickMatch.MyChar = type;
             if (Session.Role == NetRole.Client && Session.Connected)
                 Session.SendLobbySelf((int)type, false);

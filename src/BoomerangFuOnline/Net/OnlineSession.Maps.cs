@@ -2,7 +2,7 @@ using System;
 
 namespace BoomerangFuOnline.Net
 {
-    // 所有基础地图均无 DLC 要求。只传两套地图包，不传账号、角色或其他购买记录。
+    // 所有基础地图均无 DLC 要求。这里仅记录两套地图包，角色交集另由 Characters 管理。
     [Flags]
     internal enum MapPacks : byte
     {

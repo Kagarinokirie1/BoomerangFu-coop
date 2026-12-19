@@ -16,7 +16,7 @@ namespace BoomerangFuOnline.Runtime
         /// </summary>
         private void EnsureMatchEndMenu()
         {
-            if (!_matchEnded || Session == null || Session.Role != NetRole.Client)
+            if (!_matchEnded || Session == null || Session.Role != NetRole.Client || !Session.WorldReady)
             {
                 return;
             }
@@ -85,6 +85,17 @@ namespace BoomerangFuOnline.Runtime
                 return;
             }
             var cur = ui.GetCurrentMenu();
+            // 其他加载入口也可能先认领关卡。只处理已进新场、确属上场的胜利页或解锁层。
+            if (cur && (cur.MenuID == UIMenuBase.MenuType.Unlocked || cur.MenuID == UIMenuBase.MenuType.MatchEnd) &&
+                !_matchEnded && Session.WorldReady && Patches.MatchAwardPatch.PreviousRound(Session) &&
+                Singleton<GameManager>.Instance?.gameState == GameManager.GameState.Playing)
+            {
+                bool overlay = Plugin.CloseMatchAwards(ui);
+                if (ui.GetCurrentMenu() is UIMenuMatchEnd) ui.PopMenu();
+                if (ui.eventSystem) ui.eventSystem.sendNavigationEvents = true;
+                Plugin.Log.LogInfo($"[整场重开] 已出生清理旧页 回合={Session.LoadedRound} 关闭解锁={overlay}");
+                return;
+            }
             if (cur == null || cur.MenuID != UIMenuBase.MenuType.Unlocked)
             {
                 return;

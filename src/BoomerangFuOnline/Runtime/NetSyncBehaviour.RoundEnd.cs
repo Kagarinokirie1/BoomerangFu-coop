@@ -50,13 +50,9 @@ namespace BoomerangFuOnline.Runtime
                 // 先排入本回合的最终比分，避免菜单渲染后又收到扣分前后的旧表。
                 var settings = Singleton<SettingsManager>.Instance;
                 bool teams = settings && settings.teamMatch && settings.matchType == SettingsManager.MatchType.DeathMatch;
-                if (goldenWinner || teams || (settings && settings.matchType == SettingsManager.MatchType.HideAndSeek) ||
-                    (settings && settings.matchType == SettingsManager.MatchType.DeathMatch &&
-                    settings.GetVictoryCondition == VictoryCondition.Kills))
-                {
-                    try { SendScoresTick(true); }
-                    catch (Exception ex) { Plugin.Log.LogWarning("[结算比分] 发送失败：" + ex.Message); }
-                }
+                // 生存模式的最后一分在 EndRound 前才计入，也必须可靠下发。
+                try { SendScoresTick(true); }
+                catch (Exception ex) { Plugin.Log.LogWarning("[结算比分] 发送失败：" + ex.Message); }
                 int slot = goldenWinner ? goldenWinner.playerID : -1;
                 bool won = goldenWinner && Singleton<GameManager>.Instance.matchWinners.Contains(slot);
                 byte winningTeams = 0;
@@ -65,7 +61,8 @@ namespace BoomerangFuOnline.Runtime
                     foreach (int team in Singleton<GameManager>.Instance.matchWinners)
                         if (team == 1 || team == 2) winningTeams |= (byte)(1 << (team - 1));
                 }
-                Session.SendRoundEnd(slot, won, winningTeams, HideWinnerMask(Singleton<GameManager>.Instance));
+                Session.SendRoundEnd(slot, won, winningTeams, HideWinnerMask(Singleton<GameManager>.Instance),
+                    Patches.RoundEndScorePointsPatch.ReadRows());
                 Plugin.Log.LogInfo($"[回合结束] 已通知客机一起进结算（来源={from}）");
             }
             catch (System.Exception ex)
@@ -77,7 +74,7 @@ namespace BoomerangFuOnline.Runtime
 
         private void ApplyRoundEnd()
         {
-            if (_matchEnded) return;
+            if (_matchEnded || !Session.WorldReady) return;
             if (Session.Role != NetRole.Client)
             {
                 return;

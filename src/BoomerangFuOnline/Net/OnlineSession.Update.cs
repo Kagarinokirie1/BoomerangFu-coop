@@ -22,12 +22,15 @@ namespace BoomerangFuOnline.Net
                 if (_helloRetryTimer <= 0f)
                 {
                     _helloRetryTimer = 1f;
-                    SendAll(NetProtocol.Build(PacketType.Hello, w =>
+                    // 原版角色表尚未就绪时等下一次握手，不把临时空集当作角色不兼容。
+                    int characters = LocalCharacters;
+                    if (characters != 0) SendAll(NetProtocol.Build(PacketType.Hello, w =>
                     {
                         w.Write(PluginInfo.Version);
                         w.Write(Steam == null ? Environment.MachineName : LocalName);
                         WriteRoute(w);
                         w.Write((byte)(ReadMapPacks?.Invoke() ?? MapPacks.Base));
+                        w.Write(characters);
                     }));
                 }
             }

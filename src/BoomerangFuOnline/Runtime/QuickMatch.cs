@@ -47,8 +47,11 @@ namespace BoomerangFuOnline.Runtime
             Plugin.Log.LogInfo($"[槽位诊断] {Patches.SlotDiag.CharactersArray()}");
             Plugin.Log.LogInfo($"[槽位诊断] {Patches.SlotDiag.GridDetail(lobby)}");
 
-            var mine = FindChar(lobby, myChar) ?? FindAnyChar(lobby);
-            var peer = FindChar(lobby, peerChar) ?? FindAnyChar(lobby);
+            var session = Plugin.Instance.Session;
+            CheckSelection(session);
+            if (session.CommonCharacters() == 0) return false;
+            var mine = FindChar(lobby, (CharacterType)session.ChooseCharacter((int)myChar));
+            var peer = FindChar(lobby, (CharacterType)session.ChooseCharacter((int)peerChar));
 
 
             if (mine == null || peer == null)
@@ -93,7 +96,7 @@ namespace BoomerangFuOnline.Runtime
             // 槽 0：本机真人
             var a = lobby.uiPlayers[0];
             if (!refresh) a.gameObject.SetActive(true);
-            if (refresh && a.character != null) mine = a.character;
+            if (refresh && a.character != null) mine = AllowedCharacter(lobby, a.character) ?? mine;
             a.playerType = PlayerType.Human;
             a.character = mine;
             a.readyState = UILobbyPlayer.ReadyState.Ready;
@@ -118,7 +121,7 @@ namespace BoomerangFuOnline.Runtime
                     && plugin.Session.Role == NetRole.Host
                     && plugin.Session.TryGetPeerLobbyChar(i, out reported))
                 {
-                    c = FindChar(lobby, (CharacterType)reported);
+                    c = FindChar(lobby, (CharacterType)session.ChooseCharacter(reported));
                     if (c != null)
                     {
                         Plugin.Log.LogInfo($"[快速开局] 槽{i} 采用该客机上报的角色 {c.characterType}");
@@ -133,6 +136,7 @@ namespace BoomerangFuOnline.Runtime
                 {
                     c = peer;
                 }
+                c = AllowedCharacter(lobby, c) ?? peer;
                 usedChars.Add(c.characterType);
                 if (!refresh) slot.gameObject.SetActive(true);
                 slot.playerType = PlayerType.Bot;

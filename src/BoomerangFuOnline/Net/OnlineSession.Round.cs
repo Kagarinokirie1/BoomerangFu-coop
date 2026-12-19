@@ -21,6 +21,7 @@ namespace BoomerangFuOnline.Net
                 byte[] packet = NetProtocol.Build(PacketType.SettingsRoster, w =>
                 {
                     w.Write(_rosterVersion);
+                    w.Write(CommonCharacters());
                     w.Write(_participants);
                     w.Write(_peerSlotMap[pair.Key]);
                     w.Write(pair.Key.Equals(newcomer));
@@ -35,12 +36,14 @@ namespace BoomerangFuOnline.Net
         private void ReadSettingsRoster(int round, System.IO.BinaryReader data)
         {
             uint version = data.ReadUInt32();
+            int mask = data.ReadInt32();
             int count = data.ReadByte(), slot = data.ReadByte();
             bool enter = data.ReadBoolean();
             int mode = data.ReadInt32();
             if (slot < 1 || slot >= count || count > SlotMap.MaxSlots) return;
             if (version == _rosterVersion || NetworkClock.Advance(ref _rosterVersion, version))
             {
+                _roomCharacters = mask & AllCharacters;
                 _participants = (byte)count;
                 SlotMap.MySlotInHostView = slot;
                 SlotMap.SetPlayerCount(count);
@@ -81,6 +84,7 @@ namespace BoomerangFuOnline.Net
                 w.Write(link.Id);
                 w.Write(link.Epoch);
                 w.Write(_rosterVersion);
+                w.Write(CommonCharacters());
             }));
         }
         private uint _connectionSerial;

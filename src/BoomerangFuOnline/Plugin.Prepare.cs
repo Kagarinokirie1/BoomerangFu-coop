@@ -16,6 +16,7 @@ namespace BoomerangFuOnline
         {
             int token = ++_launchToken;
             yield return new WaitForSecondsRealtime(delay);
+            if (token != _launchToken || !Session.Connected || Sync.QuitPending) yield break;
 
             var ui = Singleton<UIManager>.Instance;
             var lobby = ui != null ? ui.GetMenu(UIMenuBase.MenuType.Lobby) as UIMenuLobby : null;
@@ -54,6 +55,7 @@ namespace BoomerangFuOnline
                 yield return new WaitForSecondsRealtime(0.1f);
                 waitedMode += 0.1f;
             }
+            if (token != _launchToken || !Session.Connected || Sync.QuitPending) yield break;
             if (Session != null && Session.HasMatchMode)
             {
                 Runtime.QuickMatch.ApplyMode(settingsS, Session.MatchMode);

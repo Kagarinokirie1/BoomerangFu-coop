@@ -43,9 +43,10 @@ namespace BoomerangFuOnline
                     return;
                 }
                 var cur = ui.GetCurrentMenu();
-                bool onMain = cur == null || cur.MenuID == UIMenuBase.MenuType.Main;
+                bool onMain = cur != null && cur.MenuID == UIMenuBase.MenuType.Main;
                 if (gm.gameState == GameManager.GameState.Menu && onMain)
                 {
+                    ResetMatchState();
                     return;   // 本来就在主菜单
                 }
                 Log.LogInfo(
@@ -63,10 +64,27 @@ namespace BoomerangFuOnline
 
         internal static bool CloseMatchAwards(UIManager ui)
         {
+            MatchAwardPatch.Cancel();
             var victory = ui.GetMenu(UIMenuBase.MenuType.MatchEnd) as UIMenuMatchEnd;
-            if (victory && ui.IsMenu(victory)) victory.StopAllCoroutines();
-            var unlocked = ui.GetMenu(UIMenuBase.MenuType.Unlocked);
-            if (!unlocked || !ui.IsOverlayMenu(unlocked)) return false;
+            var unlocked = ui.GetMenu(UIMenuBase.MenuType.Unlocked) as UIMenuUnlocked;
+            bool overlay = ui.IsOverlayMenu(unlocked);
+            if (victory && (ui.IsMenu(victory) || victory.gameObject.activeSelf || overlay))
+            {
+                var bar = victory.progressBar;
+                bool button = unlocked && unlocked.continueButton.gameObject.activeInHierarchy && unlocked.continueButton.interactable;
+                var gm = Singleton<GameManager>.Instance;
+                Log.LogInfo($"[整场结算] 收尾 在栈={ui.IsMenu(victory)} 进度={bar && bar.gameObject.activeInHierarchy} 解锁={overlay} 可继续={button} 待展示={gm?.nextHatsToUnlock.Count + gm?.nextCharactersToUnlock.Count} 导航={ui.eventSystem?.sendNavigationEvents} 选中={ui.eventSystem?.currentSelectedGameObject?.name}");
+                victory.StopAllCoroutines();
+                if (bar && bar.gameObject.activeSelf)
+                {
+                    if (bar.progressPFX && bar.progressPFX.isPlaying)
+                        Singleton<AudioManager>.Instance?.StopLooping(bar.progressRiserInstance);
+                    bar.progressPFX?.Stop();
+                    bar.gameObject.SetActive(false);
+                }
+            }
+            if (!overlay) return false;
+            unlocked.StopAllCoroutines();
             ui.RemoveOverlayMenu(unlocked);
             return true;
         }
@@ -74,10 +92,17 @@ namespace BoomerangFuOnline
         internal void ResetMatchState()
         {
             Patches.MatchLaunchGuardPatch.Reset();
-            if (Session != null) Session.RequiredMaps = null;
+            if (Session != null)
+            {
+                Session.RequiredMaps = null;
+                Session.RequiredCharacters = 0;
+            }
             // 作废正在跑的"跟随开局"协程 —— 否则它会等满 20 秒之后
             // 在菜单里突然把比赛开起来（实测：退出比赛、回主菜单、再进大厅时炸的）。
             Session?.EndPresentation();
+            Sync?.ClearResults();
+            if (Session?.Role == NetRole.Client) Session.LoadingRound = Session.PendingLevelPathStamp;
+            _selfStartedLevelStamp = 0;
             _launchToken++;
             _lastLaunchTime = -999f;
             _lastHandledLevelPath = null;
@@ -119,54 +144,39 @@ namespace BoomerangFuOnline
 
         private System.Collections.IEnumerator FollowHostRound(string path, int levelStamp)
         {
-            // 先等一拍，让"客机自己开局"那条路把流水账记完。
-            //
-            // 实测时序：LevelPath 包先到（回调里记录 stamp），0.2 秒后客机才自己开局。
-            // 判据如果读在延迟之前，读到的永远是"还没开局"的旧值，等于没拦 ——
-            // 第一版就是这么失败的（日志：[关卡同步] 到达 stamp=1 用掉=0，然后才记下 1）。
             int generation = Session.Generation;
-            yield return new WaitForSecondsRealtime(0.8f);
-            if (Session.Generation != generation || !Session.Connected ||
-                levelStamp != Session.PendingLevelPathStamp || levelStamp <= Session.LoadingRound) yield break;
-
-            // ── 这条 LevelPath 是"开赛时下发本回合关卡"那条，还是真的"主机进入下一关"？ ──
-            //
-            // 搞错的代价很大：再走一遍 StartMatch(rematch:true) 会让两个 StartRoundSequence
-            // 同时活着 —— 同一帧每人 Go() 两次（开局两把镖），每人 GetReady() 两次
-            // （落地表现播两遍：进入跳一下、随后又跳一下）。
-            //
-            // 两个条件任一成立就当成开赛那条：
-            //   1) 序号就是客机自己开局用掉的那条；
-            //   2) 离最近一次"开赛指令"还不到 6 秒 —— 这个窗口里的 LevelPath 只能是开赛那条，
-            //      真正的下一回合至少要打完一局之后才可能发。
-            // 都不成立才往下走 rematch，所以换关跟随不会被吃掉。
-            float sinceStart = Time.realtimeSinceStartup - _lastLaunchTime;
-            bool sameAsSelfStart = levelStamp != 0 && levelStamp == _selfStartedLevelStamp;
-            bool justStartedMatch = sinceStart >= 0f && sinceStart < 6f;
-            if (sameAsSelfStart || justStartedMatch)
+            int epoch = MatchLaunchGuardPatch.Epoch;
+            // 让主动开局先认领序号。暂时不可用时保留本次跟随，直到被加载、退出或新序号取代。
+            yield return new WaitForSecondsRealtime(AwardScenario.HoldFollow(levelStamp) ? 5f : 0.8f);
+            GameManager gm;
+            UIManager uiManager;
+            string waiting = null;
+            while (true)
             {
-                Log.LogInfo(
-                    $"[跟随] 跳过 rematch：这条关卡信息属于本局开赛" +
-                    $"（stamp={levelStamp} 客机开局用掉={_selfStartedLevelStamp} 距开赛信号={sinceStart:F1}s）");
-                yield break;
+                if (generation != Session.Generation || epoch != MatchLaunchGuardPatch.Epoch ||
+                    !Session.Connected || Sync.QuitPending || levelStamp != Session.PendingLevelPathStamp)
+                {
+                    Log.LogInfo($"[跟随] 取消过期请求 回合={levelStamp} 当前={Session.PendingLevelPathStamp}");
+                    yield break;
+                }
+                if (levelStamp <= Session.LoadingRound)
+                {
+                    Log.LogInfo($"[跟随] 已由加载流程接管 回合={levelStamp} 加载={Session.LoadingRound}");
+                    yield break;
+                }
+                gm = Singleton<GameManager>.Instance;
+                uiManager = Singleton<UIManager>.Instance;
+                string reason = !gm || !uiManager || !Singleton<LevelManager>.Instance ? "管理器未就绪" :
+                    gm.gameState == GameManager.GameState.Loading || MatchLaunchGuardPatch.Starting ? "加载中" :
+                    Time.realtimeSinceStartup - _lastLaunchTime < 6f ? "开赛保护" : null;
+                if (reason == null) break;
+                if (waiting != reason) Log.LogInfo($"[跟随] 等待 回合={levelStamp} 原因={reason}");
+                waiting = reason;
+                yield return null;
             }
-            var gm = Singleton<GameManager>.Instance;
-            var lm = Singleton<LevelManager>.Instance;
-            if (gm == null || lm == null)
-            {
-                yield break;
-            }
-            // 注意：这里**不能**因为"当前场景已经是主机那张图"就跳过跟随。
-            //
-            // 关卡池只有一两张图时（实测：跳过教学关后只剩 1 张），
-            // 主机点"继续"后的"下一关"还是同一张 —— 一旦按 currentScene == path 判定
-            // "无需跟随"，客机就既不 rematch、也不收结算界面，永远停在上回合的结算画面上。
-            // 地图相同不等于回合不用推进，所以这里直接往下走。
-            if (gm.gameState == GameManager.GameState.Loading)
-            {
-                Log.LogInfo("客机正在加载，跳过这次跟随");
-                yield break;
-            }
+            var victory = uiManager.GetMenu(UIMenuBase.MenuType.MatchEnd);
+            bool wholeMatch = uiManager.IsMenu(victory);
+            bool overlay = !AwardScenario.KeepOverlay(levelStamp) && CloseMatchAwards(uiManager);
             // 客机回合结束时玩家会被隐藏/清掉，直接 LoadNextRound 会加载出一张空地图。
             // 有玩家对象就走 rematch（会重新激活玩家），没有就走完整开局重建。
             bool hasLivePlayers = false;
@@ -181,32 +191,32 @@ namespace BoomerangFuOnline
                     }
                 }
             }
-            var uiManager = Singleton<UIManager>.Instance;
-            if (!hasLivePlayers || gm.players == null || gm.players.Count == 0)
+            if (!hasLivePlayers)
             {
                 Log.LogInfo("客机没有可用玩家，先清理再完整重建");
-                if (uiManager != null)
+                gm.CleanUpPlayers();
+                gm.CleanUpHealthBars();
+                // 客机在获胜页先退出时，原版已销毁玩家，退出补丁也已把大厅槽改为可选。
+                // 房主直接重开不会重发开赛指令，应按已收到的房间阵容恢复就绪槽。
+                var lobby = uiManager.GetMenu(UIMenuBase.MenuType.Lobby) as UIMenuLobby;
+                if (lobby && Session.MatchChars.Count > 0 &&
+                    !Array.Exists(lobby.uiPlayers, u => u && u.readyState == UILobbyPlayer.ReadyState.Ready))
                 {
-                    gm.CleanUpPlayers();
-                    gm.CleanUpHealthBars();
-                    uiManager.StartCoroutine(uiManager.WaitForMatchStartThenClose(null, rematch: false));
+                    var hostChar = Session.MatchChars.TryGetValue(0, out int id) ? (CharacterType)id : CharacterType.Sushi;
+                    QuickMatch.Prepare(lobby, QuickMatch.MyChar, hostChar, refresh: true);
                 }
+                uiManager.StartCoroutine(uiManager.WaitForMatchStartThenClose(null, rematch: false));
                 yield break;
             }
-            // 整场重开沿用原版入口。原来的逐回合跟随只弹 RoundEnd，会把 MatchEnd 留在新地图上。
-            var victory = uiManager?.GetMenu(UIMenuBase.MenuType.MatchEnd) as UIMenuMatchEnd;
-            if (victory && uiManager.IsMenu(victory))
+            if (wholeMatch || overlay)
             {
-                // 解锁页是独立覆盖层，PopAllMenus 不会清它。停止上一场还没播完的颁奖，
-                // 避免延迟追上时旧协程又调用 ExitMatch 卸掉刚开始的新地图。
-                bool overlay = CloseMatchAwards(uiManager);
                 if (uiManager.eventSystem) uiManager.eventSystem.sendNavigationEvents = false;
                 Log.LogInfo($"[整场重开] 客机跟随 回合={levelStamp} 关闭解锁={overlay}");
                 yield return uiManager.WaitForMatchStartThenClose(null, rematch: true);
                 yield break;
             }
             Log.LogInfo("客机跟随主机进入下一回合（rematch）");
-            StartCoroutine(FollowRematchRoutine());
+            yield return MatchLaunchGuardPatch.UntilQuit(FollowRematchRoutine(), epoch, generation);
         }
 
         private System.Collections.IEnumerator FollowRematchRoutine()

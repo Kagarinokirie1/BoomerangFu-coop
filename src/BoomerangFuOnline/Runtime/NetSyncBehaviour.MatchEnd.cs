@@ -16,7 +16,7 @@ namespace BoomerangFuOnline.Runtime
         /// </summary>
         public void HandleMatchEnd(int winnerSlot)
         {
-            if (Session == null || Session.Role != NetRole.Client)
+            if (Session == null || Session.Role != NetRole.Client || !Session.WorldReady || QuitPending || _matchEnded)
             {
                 return;
             }

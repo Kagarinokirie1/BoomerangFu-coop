@@ -115,6 +115,8 @@ namespace BoomerangFuOnline
             Session = new OnlineSession();
             Session.InMatchSettings = () => Singleton<UIManager>.Instance?.GetCurrentMenu() is UIMenuMatchSettings;
             Session.ReadMapPacks = Runtime.SharedMaps.ReadLocal;
+            Session.ReadCharacters = Runtime.QuickMatch.ReadUnlocked;
+            Session.OnClash += Patches.ClashPatch.Play;
             Session.SettingsRosterChanged += Runtime.QuickMatch.RefreshSettingsRoster;
             Friends = new SteamFriendsLink(Session);
             Sync = gameObject.AddComponent<NetSyncBehaviour>();
@@ -384,14 +386,15 @@ namespace BoomerangFuOnline
             // 之后删文件也没用（值已经读进内存了）。交付版本不该带这种开关。
 
             // 专项演练自己管理续局和重赛。原版 EndRound 也会进入 Menu，不能在此重建比赛。
-            if (_autoStartTimer > 0f && (_autoRounds == 0 || !Runtime.ScenarioCheck.Active))
+            if (_autoStartTimer > 0f && (_autoRounds == 0 || !Runtime.ScenarioCheck.Active || (_autoRounds == 1 && Runtime.AwardScenario.Restart)))
             {
                 _autoStartTimer -= Time.unscaledDeltaTime;
                 if (_autoStartTimer <= 0f)
                 {
                     var gmAuto = Singleton<GameManager>.Instance;
                     var uiAuto = Singleton<UIManager>.Instance;
-                    if (gmAuto == null || uiAuto == null)
+                    if (gmAuto == null || uiAuto == null ||
+                        (SilentTestPatch.Enabled && (ScenarioCheck.Clash || ScenarioCheck.Team) && Session.ActivePeerCount < 2))
                     {
                         _autoStartTimer = 2f;
                     }
@@ -406,7 +409,7 @@ namespace BoomerangFuOnline
                         {
                             if (Session.Role == NetRole.Host && Session.Connected) Session.SendStartMatch();
                             _autoRounds++;
-                            _autoStartTimer = AutoRestartDelay;
+                            _autoStartTimer = Runtime.ScenarioCheck.AwardTest != "" ? 1.5f : AutoRestartDelay;
                             Log.LogInfo($"[自动开局] 第 {_autoRounds} 局：已进比赛设置，0.8 秒后开打（连跑复现）");
                             StartCoroutine(DelayedLaunch(0.8f));
                         }

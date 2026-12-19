@@ -44,6 +44,7 @@ namespace BoomerangFuOnline.Patches
             if (plugin.Session.Role == NetRole.Host)
             {
                 if (SilentTestPatch.Enabled && Runtime.ScenarioCheck.Rematch) return Runtime.RematchScenario.Clicking;
+                if (Runtime.ScenarioCheck.Clash) return Runtime.ClashScenario.Continuing;
                 if (SilentTestPatch.Enabled && Runtime.ScenarioCheck.Team) return Runtime.TeamScenario.Continuing;
                 if (SilentTestPatch.Enabled && Runtime.ScenarioCheck.HidePlay) return Runtime.HideScenario.Continuing;
                 if (SilentTestPatch.Enabled && Runtime.ScenarioCheck.Golden) return Runtime.GoldenScenario.Continuing;

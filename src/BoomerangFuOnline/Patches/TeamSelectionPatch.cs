@@ -26,7 +26,8 @@ namespace BoomerangFuOnline.Patches
         private static bool Prefix(UIArrow __instance)
         {
             // 队表可能在 UIArrow.Start 初始化前到达。只跳过缺少图片时的位移动画。
-            return Plugin.Instance?.Session?.Connected != true || __instance.GetRect() != null;
+            var s = Plugin.Instance?.Session;
+            return s == null || s.Role == Net.NetRole.None || __instance.GetRect() != null;
         }
     }
 }

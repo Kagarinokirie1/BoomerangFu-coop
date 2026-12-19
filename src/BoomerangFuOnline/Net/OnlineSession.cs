@@ -192,6 +192,7 @@ namespace BoomerangFuOnline.Net
                 i--;
             }
             list.Insert(i, new PeerFrameEntry { Seq = seq, Frame = frame });
+            InputQueued?.Invoke(slot, seq, list.Count);
             if (list.Count > 8)
             {
                 list.RemoveAt(0);
@@ -252,6 +253,11 @@ namespace BoomerangFuOnline.Net
         }
 
         /// <summary>把包发给当前所有对端（2 人时就是 `_remote` 一个）。</summary>
+        // 同机按键演练按真实线路序号配对。正常游戏不注册观察器。
+        internal Action<int, ushort, int> InputQueued;
+        internal Action<ushort> InputSent;
+        internal Action<WorldSnapshot> SnapshotReceived;
+
         private void SendAll(byte[] packet)
         {
             if (packet == null)

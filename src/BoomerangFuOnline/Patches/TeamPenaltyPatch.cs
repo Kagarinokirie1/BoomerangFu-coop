@@ -49,8 +49,8 @@ namespace BoomerangFuOnline.Patches
             row.rowScore.TeamKills++;
             yield return new WaitForSecondsRealtime(delay);
             row.rowScore.Total--;
-            point.SetActive(false, false);
-            point.ResetScaleAndIcon();
+            point.SetActive(false, true);
+            Singleton<AudioManager>.Instance.PlayOneShot("event:/ui/remove_point");
         }
     }
 }

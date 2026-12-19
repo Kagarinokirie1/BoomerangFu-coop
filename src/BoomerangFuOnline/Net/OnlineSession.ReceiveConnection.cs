@@ -22,9 +22,11 @@ namespace BoomerangFuOnline.Net
                 case PacketType.MapMismatch:
                     if (Role == NetRole.Client && !Connected && body.ReadUInt32() == _clientId)
                     {
+                        bool characters = body.ReadBoolean();
                         StopInternal();
-                        MapJoinRejected = true;
-                        Plugin.Log.LogWarning("[共同地图] 本场含未解锁地图，请等房主返回设置后再加入");
+                        CharacterJoinRejected = characters;
+                        MapJoinRejected = !characters;
+                        Plugin.Log.LogWarning(characters ? "[共同角色] 房间角色不兼容" : "[共同地图] 本场含未解锁地图，请等房主返回设置后再加入");
                     }
                     break;
                 case PacketType.Hello:
@@ -44,9 +46,16 @@ namespace BoomerangFuOnline.Net
                     uint route = body.ReadUInt32();
                     var maps = (MapPacks)body.ReadByte() & MapPacks.All;
                     if (peerId == 0) return;
-                    if (!_clientSlots.ContainsKey(peerId) && !CanJoinWith(maps))
+                    int characters = body.ReadInt32() & AllCharacters;
+                    if (LocalCharacters == 0) return;
+                    bool incompatible = (RequiredCharacters & ~characters) != 0 || (CommonCharacters() & characters) == 0;
+                    if (!_clientSlots.ContainsKey(peerId) && (incompatible || !CanJoinWith(maps)))
                     {
-                        _peer.Send(from, NetProtocol.Build(PacketType.MapMismatch, w => w.Write(peerId)));
+                        _peer.Send(from, NetProtocol.Build(PacketType.MapMismatch, w =>
+                        {
+                            w.Write(peerId);
+                            w.Write(incompatible);
+                        }));
                         return;
                     }
                     bool isNew = !_peerSlotMap.ContainsKey(from);
@@ -93,7 +102,7 @@ namespace BoomerangFuOnline.Net
                         ForgetSlot(mySlot);
                         // 新加入大厅的玩家需要亲自选队，换端口沿用原会话，不走此分支。
                         if (!WorldReady || InMatchSettings?.Invoke() == true) Teams[mySlot] = 0;
-                        _links[from] = new OrderedChannel(peerId, ++_connectionSerial, _room) { Maps = maps };
+                        _links[from] = new OrderedChannel(peerId, ++_connectionSerial, _room) { Maps = maps, Characters = characters };
                         _peerSlotMap[from] = mySlot;
                         if (peerId != 0)
                         {
@@ -182,6 +191,7 @@ namespace BoomerangFuOnline.Net
                     if (_links.TryGetValue(from, out var current) && current.Epoch > epoch) return;
                     uint revision = body.ReadUInt32();
                     if (revision != _rosterVersion && !NetworkClock.Advance(ref _rosterVersion, revision)) return;
+                    _roomCharacters = body.ReadInt32() & AllCharacters;
                     _participants = participants;
                     if (current == null || current.Epoch != epoch)
                         _links[from] = new OrderedChannel(_clientId, epoch, _room);
@@ -263,6 +273,7 @@ namespace BoomerangFuOnline.Net
                     if (WorldReady && snapshot.PlayerCount == 0) return;
                     if (!NetworkClock.Advance(ref _receivedSnapshot, snapshot.Tick)) return;
                     LatestSnapshot = snapshot;
+                    SnapshotReceived?.Invoke(snapshot);
                     _gapSince = 0;
                     _nextPortRetry = 0f;
                     if (_reconnecting)

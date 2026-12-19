@@ -12,6 +12,37 @@ namespace BoomerangFuOnline.Runtime
         private static readonly int[] Last = new int[SlotMap.MaxSlots];
         private static int _step, _previous;
         private static bool _done;
+        private static string _sample;
+        private static readonly System.Collections.Generic.Queue<ushort> Awaiting =
+            new System.Collections.Generic.Queue<ushort>();
+
+        private static void Watch(OnlineSession s)
+        {
+            if (s.Role == NetRole.Host)
+            {
+                s.InputQueued = (slot, seq, depth) =>
+                    Plugin.Log.LogInfo($"[按键入队] 槽={slot} 序号={seq} 深度={depth} 微秒={System.DateTime.UtcNow.Ticks / 10}");
+                return;
+            }
+            int local = SlotMap.MySlotInHostView;
+            s.InputSent = seq =>
+            {
+                if (_sample == null) return;
+                Plugin.Log.LogInfo($"[按键发出] 槽={local} 序号={seq} 动作={_sample} 微秒={System.DateTime.UtcNow.Ticks / 10}");
+                Awaiting.Enqueue(seq);
+                _sample = null;
+            };
+            s.SnapshotReceived = snapshot =>
+            {
+                for (int i = 0; i < snapshot.PlayerCount && Awaiting.Count > 0; i++)
+                {
+                    var p = snapshot.Players[i];
+                    if (p.Id != local) continue;
+                    while (Awaiting.Count > 0 && (short)(p.InputAck - Awaiting.Peek()) >= 0)
+                        Plugin.Log.LogInfo($"[按键确认] 槽={local} 序号={Awaiting.Dequeue()} 确认={p.InputAck} 微秒={System.DateTime.UtcNow.Ticks / 10}");
+                }
+            };
+        }
 
         internal static void Inject(OnlineSession s, PlayerInput input, float t)
         {
@@ -54,6 +85,7 @@ namespace BoomerangFuOnline.Runtime
             string key = input.inputAttack ? "挥刀" : input.inputDash ? "冲刺" : input.inputThrow ? "投掷" :
                 (down & 4) != 0 ? "瞄准" : (down & 2) != 0 ? "招手" : (down & 1) != 0 ? "移动" : null;
             if (key == null || phase == "房主" && key == "投掷") return;
+            if (phase == "采样") _sample = key;
             Write(phase, slot, key);
         }
 
@@ -65,7 +97,11 @@ namespace BoomerangFuOnline.Runtime
 
         internal static void Tick(OnlineSession s, float t)
         {
+            if (!_done && s.InputSent == null && s.InputQueued == null) Watch(s);
             if (_done || t < 8.2f) return;
+            s.InputQueued = null;
+            s.InputSent = null;
+            s.SnapshotReceived = null;
             _done = true;
             Plugin.Log.LogInfo($"[按键完成] 角色={s.Role}");
         }

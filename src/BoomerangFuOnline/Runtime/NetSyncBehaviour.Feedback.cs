@@ -282,9 +282,7 @@ namespace BoomerangFuOnline.Runtime
                 _powerShowRetryAt.Clear();
                 _powerShowRetryType.Clear();
                 _matchStartAt = Time.realtimeSinceStartup;
-                _matchEnded = false;
-                _matchEndedAt = 0f;
-                _matchEndForcedAt = 0f;
+                ClearResults();
                 Plugin.Log.LogInfo("[道具同步] 新一局：代理状态已重置（不会再把上局道具当新捡的）");
             }
             catch (System.Exception ex)

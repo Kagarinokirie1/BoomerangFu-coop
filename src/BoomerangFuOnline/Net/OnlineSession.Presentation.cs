@@ -43,6 +43,8 @@ namespace BoomerangFuOnline.Net
             ResetPresentation();
         }
 
+        internal readonly Dictionary<byte, ScoreEntry> BeforeTally = new Dictionary<byte, ScoreEntry>();
+
         private void ResetPresentation()
         {
             _decoyTick = _scoreTick = _scoreReceived = _decoyReceived = 0;
@@ -52,6 +54,7 @@ namespace BoomerangFuOnline.Net
             PowerupCount = 0;
             PeerDecoySeq = 0;
             PeerDecoys.Clear();
+            BeforeTally.Clear();
             PeerScoreCount = 0;
             CrownSlots = 0;
             Array.Clear(PeerScores, 0, PeerScores.Length);

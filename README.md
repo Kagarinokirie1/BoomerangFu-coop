@@ -2,9 +2,9 @@
 
 让每位玩家在自己的电脑上运行《Boomerang Fu》，通过 **F1 联机面板**一起玩自由击杀、组队、捉迷藏和金色回旋镖。房主负责开房、设置规则和推进比赛，其他玩家各自选角、操作。
 
-**[首次安装 · 下载完整包](https://github.com/Kagarinokirie1/BoomerangFu-coop/releases/download/v4.5.5/BoomerangFuOnline-4.5.5-Full.zip)** · [已有 BepInEx 5 · 只更新插件](https://github.com/Kagarinokirie1/BoomerangFu-coop/releases/download/v4.5.5/BoomerangFuOnline-4.5.5-Update.zip) · [发布页和校验值](https://github.com/Kagarinokirie1/BoomerangFu-coop/releases/tag/v4.5.5)
+**[首次安装 · 下载完整包](https://github.com/Kagarinokirie1/BoomerangFu-coop/releases/download/v4.6.0/BoomerangFuOnline-4.6.0-Full.zip)** · [已有 BepInEx 5 · 只更新插件](https://github.com/Kagarinokirie1/BoomerangFu-coop/releases/download/v4.6.0/BoomerangFuOnline-4.6.0-Update.zip) · [发布页和校验值](https://github.com/Kagarinokirie1/BoomerangFu-coop/releases/tag/v4.6.0)
 
-Windows x64 · Unity Mono · BepInEx 5 · 本文对应插件 4.5.5 · 协议 v27
+Windows x64 · Unity Mono · BepInEx 5 · 本文对应插件 4.6.0 · 协议 v28
 
 > 房间最多 **6 人，含房主**。建议先以 2～3 人开局。三人对局已经过回归测试，六人只验证过网络层加入和快照接收，尚未验证四至六人的完整比赛。
 
@@ -24,7 +24,7 @@ Windows x64 · Unity Mono · BepInEx 5 · 本文对应插件 4.5.5 · 协议 v27
 1. 每人准备相同版本的 Windows 游戏。Steam 用户在库中右键游戏，选择「管理」→「浏览本地文件」。能看到 `Boomerang Fu.exe` 的目录就是游戏根目录。
 2. **首次安装，或之前只复制了插件却打不开 F1**，下载上方的 **Full 完整包**。退出游戏，把压缩包里的内容直接解压到游戏根目录。`winhttp.dll` 和 `doorstop_config.ini` 应与 `Boomerang Fu.exe` 并排，`BepInEx` 文件夹也在这一层。完整包已含加载器和插件，只需解压一次。
 3. **已经装好 BepInEx 5**，只需下载 **Update 更新包**。退出游戏，把旧插件备份到 `plugins` 目录外，再将包内的 `BepInEx` 文件夹合并到游戏根目录。已有其他加载器或自定义配置时，先备份，避免覆盖。两个包选一个即可。GitHub 自动生成的 Source code 仅供查看源码。
-4. 启动游戏，主菜单里按 **F1** 打开面板。已显示时不用再按。所有人核对版本均为 **4.5.5**。即使协议号相同，4.5.3 和 4.5.4 也需要更新。
+4. 启动游戏，主菜单里按 **F1** 打开面板。已显示时不用再按。所有人核对版本均为 **4.6.0**。本版网络协议有变化，无法和旧版联机。
 
 安装正确时，文件位置如下。
 
@@ -113,7 +113,7 @@ UU 将原来的「局域网联机」更名为「云联机」。目前尚未确�
 <a id="play"></a>
 ## 进房之后怎么开赛
 
-1. 大家核对 F1 大厅的人数和角色。每人点击「更换我的角色」选择角色。进入比赛设置后会锁定选角。
+1. 大家核对 F1 大厅的人数和角色。点击「更换我的角色」从全员已解锁的角色中选择，灰色项不可选。有人加入后原选择不再可用时，默认改为胡萝卜，若也不可用则换成其他共同角色。进入比赛设置后会锁定选角。
 2. 房主查看「共同可用地图」。每个房间都会自动取全员已解锁地图的交集。有人只有基础地图时，房主也只能用基础地图开赛。原版选图菜单仍可能显示房主自己的扩展地图，若提示没有共同关卡，加入基础地图或选全部地图即可。插件不改变 DLC 授权。
 3. 房主在 F1 选择模式，在游戏设置里调整规则和地图。普通模式按游戏提示长按开始。组队模式下，每个人在 F1 选择「红队」或「蓝队」，两边都要有人，再由房主点「开始比赛（组队已就绪）」。
 4. 按 F1 收起面板即可游玩。整场结束后由房主点「继续游戏」。中途加入者若缺少本场列表中的地图包，请让房主退回大厅，等人齐后重新开赛。
@@ -123,7 +123,7 @@ UU 将原来的「局域网联机」更名为「云联机」。目前尚未确�
 
 | 现象 | 优先检查 |
 | --- | --- |
-| 按 F1 无面板 | 核对根目录的两个启动文件和 `BepInEx/core/BepInEx.Preloader.dll` 是否齐全，检查是否误装了 BepInEx 6、x86 版或重复 DLL。在 `BepInEx/LogOutput.log` 中搜索 `Boomerang Fu Online v4.5.5`。 |
+| 按 F1 无面板 | 核对根目录的两个启动文件和 `BepInEx/core/BepInEx.Preloader.dll` 是否齐全，检查是否误装了 BepInEx 6、x86 版或重复 DLL。在 `BepInEx/LogOutput.log` 中搜索 `Boomerang Fu Online v4.6.0`。 |
 | 「Steam 好友」是灰色 | 看面板给出的具体原因。检查账号在线、游戏许可、Steam 库安装路径和启动方式。 |
 | 刷不到好友房 | 全员核对插件版本和好友关系，房主先建房。先退出旧房间，再刷新或接受新邀请。 |
 | UDP 一直连接中 | 确认房主开的是 UDP 房或混合房，地址和端口分开填。外网用隧道入口，内网用房主内网 IPv4。域名异常时可改试对应 IPv4。检查游戏的防火墙放行范围，无需关闭整个防火墙。 |
@@ -132,7 +132,11 @@ UU 将原来的「局域网联机」更名为「云联机」。目前尚未确�
 
 ## 验证范围与源码
 
-4.5.5 包含此前的步行起步和回拉修复，进一步减少客机移动、挥刀、冲刺、投掷、召回和招手的输入等待。自动生效，无需调整回放档位。房主仍负责伤害和碰撞判定。已通过 182 项网络检查和三端本机 UDP 按键、弱网行走、召回与双持演练。4.5.5 尚未做异地 Steam 实战与 UU 云联机测试。
+4.6.0 按房间全员的原版角色解锁情况限制选人。结算页只播放本回合新增的得分和扣分，保留上一回合已亮的分数。双刀相碰、挥刀挡下飞行中的镖时，房主和所有客机都会看到拼刀白光并进入短暂慢动作，包括没有参与拼刀的人。联机拼刀即使关闭本机慢动作也会短暂减速。
+
+4.5.6 修复整场重开、房主退回主菜单时旧服装奖励遮挡客机的问题。客机也可以在胜利页自行退回主菜单，避免重复颁奖。房主可以在原房间继续开赛。奖励仍由各端原版结算，房主推进比赛时尚未展示完的奖励动画会结束。
+
+键盘切换斜向和本地按键处理后更早发送输入，投掷首包丢失时更早补发。无需调整回放档位，碰撞与伤害仍由房主判定。本机测试覆盖三人 UDP 回环、模拟弱网和模拟 Steam 传输，尚未做异地 Steam 实战与 UU 云联机测试。
 
 源码位于 [src/BoomerangFuOnline](src/BoomerangFuOnline)。开发者需自行提供相同版本游戏的 `Boomerang Fu_Data/Managed` 和 BepInEx 的 `BepInEx/core`。安装 .NET SDK 后，在源码根目录运行以下命令，将 `GameDir` 换成自己的游戏根目录。
 

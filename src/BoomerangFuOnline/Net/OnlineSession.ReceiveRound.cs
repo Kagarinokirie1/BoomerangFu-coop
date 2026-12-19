@@ -25,6 +25,18 @@ namespace BoomerangFuOnline.Net
                     if (hide >= 1 << SlotMap.MaxSlots || (hide != 0 && (winner >= 0 || winners != 0))) return;
                     if (winners > 3 || (winner >= 0 && winners != 0)) return;
                     if (winner < -1 || winner >= SlotMap.MaxSlots || (winner < 0 && won)) return;
+                    int count = body.ReadByte();
+                    if (count > SlotMap.MaxSlots || body.BaseStream.Length - body.BaseStream.Position != count * 17) return;
+                    BeforeTally.Clear();
+                    for (int i = 0; i < count; i++)
+                    {
+                        byte id = body.ReadByte();
+                        BeforeTally[id] = new ScoreEntry
+                        {
+                            Id = id, Points = body.ReadInt32(), Suicides = body.ReadInt32(),
+                            TeamKills = body.ReadInt32(), Total = body.ReadInt32()
+                        };
+                    }
                     WinningTeams = winners;
                     HideWinners = hide;
                     GoldenWinner = winner;

@@ -68,6 +68,8 @@ namespace BoomerangFuOnline.Net
                 return;
             }
             int n = Math.Min(ids.Length, types != null ? types.Length : 0);
+            RequiredCharacters = 0;
+            for (int i = 0; i < n; i++) RequiredCharacters |= types[i];
             var packet = NetProtocol.Build(PacketType.MatchConfig, w =>
             {
                 w.Write((byte)n);
@@ -106,9 +108,8 @@ namespace BoomerangFuOnline.Net
                 w.Write(aimPower);
                 w.Write(eventId);
             });
-            // ★ 2.25.85：**跨时间**重发 4 份（以前是同一帧连发 3 份，突发丢包会一锅端）。
-            // 这颗镖关系到判定，丢一次就少一次命中；接收侧按 eventId 幂等。
-            QueueReliable(packet);
+            // 输入历史不包含实物投掷。首包丢失时，约两帧后用原有序号补发，后续仍按原节奏退避。
+            QueueReliable(packet, fastRetry: true);
         }
 
         /// <summary>主机 → 客机：某个玩家复活在哪个点。</summary>
@@ -304,7 +305,8 @@ namespace BoomerangFuOnline.Net
         }
 
         /// <summary>主机 → 客机：回合结束了，你也进结算界面。</summary>
-        public void SendRoundEnd(int goldenWinner = -1, bool matchWon = false, byte winningTeams = 0, byte hideWinners = 0)
+        public void SendRoundEnd(int goldenWinner = -1, bool matchWon = false, byte winningTeams = 0, byte hideWinners = 0,
+            ScoreEntry[] before = null)
         {
             if (Role != NetRole.Host || !Connected || _remote == null)
             {
@@ -316,6 +318,17 @@ namespace BoomerangFuOnline.Net
                 w.Write(matchWon);
                 w.Write(winningTeams);
                 w.Write(hideWinners);
+                int count = Math.Min(before?.Length ?? 0, SlotMap.MaxSlots);
+                w.Write((byte)count);
+                for (int i = 0; i < count; i++)
+                {
+                    var row = before[i];
+                    w.Write(row.Id);
+                    w.Write(row.Points);
+                    w.Write(row.Suicides);
+                    w.Write(row.TeamKills);
+                    w.Write(row.Total);
+                }
             });
             QueueReliable(packet);
         }

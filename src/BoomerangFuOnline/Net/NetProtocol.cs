@@ -156,6 +156,7 @@ namespace BoomerangFuOnline.Net
         HideLayout = 49,
         SettingsRoster = 50,
         MapMismatch = 51,
+        Clash = 52,
 
     }
 
@@ -199,7 +200,8 @@ namespace BoomerangFuOnline.Net
         // v25 设置页可靠同步名单和模式，镖全量帧带同一时刻的手持数量。
         // v26 开赛设置追加自由局胜利条件、通用规则、道具频率、边缘保护和决胜时间。
         // v27 握手追加两套地图包的可选状态。中途加入不兼容时按会话号回复。
-        public const byte Version = 27;
+        // v28 同步角色可选集合、入房限制、结算前分数与拼刀事件。
+        public const byte Version = 28;
         public const int DefaultPort = 27111;
         public const float ClientTimeoutSeconds = 25f;
         public const float HostTimeoutSeconds = 25f;

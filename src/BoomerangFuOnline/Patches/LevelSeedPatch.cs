@@ -75,6 +75,7 @@ namespace BoomerangFuOnline.Patches
             {
                 s.LoadedRound = round;
                 if (!host) s.ReportPrepared();
+                if (!host && Runtime.AwardScenario.HoldLoad(round)) yield return new WaitForSecondsRealtime(10f);
                 float until = Time.realtimeSinceStartup + (host ? 8f : 10f);
                 while (s.Connected && generation == s.Generation && !gm.abortLoading &&
                        round == s.PendingLevelPathStamp && Time.realtimeSinceStartup < until &&

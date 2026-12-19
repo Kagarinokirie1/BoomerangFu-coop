@@ -20,6 +20,12 @@ namespace BoomerangFuOnline.Net
                     }
                     int lobbyChar = body.ReadInt32();
                     bool lobbyReady = body.ReadBoolean();
+                    int mask = body.ReadInt32() & AllCharacters;
+                    if (!_links.TryGetValue(from, out var link)) return;
+                    // 大厅定期更新，兼顾结算新解锁与当前许可变化。空集合表示原版尚未就绪。
+                    if (mask == 0) return;
+                    link.Characters = mask;
+                    lobbyChar = ChooseCharacter(lobbyChar);
                     byte lobbySlot;
                     if (_peerSlotMap.TryGetValue(from, out lobbySlot))
                     {
@@ -44,6 +50,8 @@ namespace BoomerangFuOnline.Net
                     {
                         return;
                     }
+                    if (body.ReadUInt32() != _rosterVersion) return;
+                    _roomCharacters = body.ReadInt32() & AllCharacters;
                     int n = Math.Min((int)body.ReadByte(), LobbySlots.Length);
                     for (int i = 0; i < n; i++)
                     {

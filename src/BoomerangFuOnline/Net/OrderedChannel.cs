@@ -10,6 +10,7 @@ namespace BoomerangFuOnline.Net
         internal readonly uint Id, Epoch, Room;
         // 与会话一起迁移，避免端口切换、压紧槽位或复用旧槽时串用地图权限。
         internal MapPacks Maps;
+        internal int Characters;
         private uint _sent, _received;
         private readonly Dictionary<uint, Pending> _pending = new Dictionary<uint, Pending>();
         private readonly Dictionary<uint, byte[]> _ahead = new Dictionary<uint, byte[]>();
@@ -21,7 +22,7 @@ namespace BoomerangFuOnline.Net
         }
         internal OrderedChannel(uint id, uint epoch, uint room) { Room = room; Id = id; Epoch = epoch; }
         internal int Outstanding => _pending.Count;
-        internal byte[] Enqueue(byte[] packet, int round, float now)
+        internal byte[] Enqueue(byte[] packet, int round, float now, bool fastRetry = false)
         {
             uint seq = ++_sent;
             var data = NetProtocol.Build(PacketType.Ordered, w =>
@@ -33,7 +34,7 @@ namespace BoomerangFuOnline.Net
                 w.Write(round);
                 w.Write(packet);
             });
-            _pending.Add(seq, new Pending { Packet = data, Next = now + 0.10f, Delay = 0.10f });
+            _pending.Add(seq, new Pending { Packet = data, Next = now + (fastRetry ? 1f / 30f : 0.10f), Delay = 0.10f });
             return data;
         }
 

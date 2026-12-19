@@ -203,8 +203,9 @@ namespace BoomerangFuOnline.Net
             }
             var packet = NetProtocol.Build(PacketType.LobbySelf, w =>
             {
-                w.Write(charType);
+                w.Write(ChooseCharacter(charType));
                 w.Write(ready);
+                w.Write(LocalCharacters);
             });
             SendAll(packet);
         }
@@ -219,6 +220,8 @@ namespace BoomerangFuOnline.Net
             int n = Math.Min(count, slots.Length);
             var packet = NetProtocol.Build(PacketType.LobbyState, w =>
             {
+                w.Write(_rosterVersion);
+                w.Write(CommonCharacters());
                 w.Write((byte)n);
                 for (int i = 0; i < n; i++)
                 {

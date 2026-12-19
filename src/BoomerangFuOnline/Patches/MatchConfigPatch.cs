@@ -49,6 +49,7 @@ namespace BoomerangFuOnline.Patches
                 {
                     continue;
                 }
+                u.character = Runtime.QuickMatch.AllowedCharacter(lobby, u.character);
                 if (u.character == null)
                 {
                     Plugin.Log.LogWarning($"[阵容] 槽 {u.playerID} 已就绪但没有角色，跳过");
@@ -169,6 +170,11 @@ namespace BoomerangFuOnline.Patches
                 $"表=[{MatchCharDump.Table(plugin.Session)}] | {SlotDiag.SessionLine()}");
             if (type == null)
             {
+                return;
+            }
+            if (!OnlineSession.Allows(plugin.Session.LocalCharacters, type.Value))
+            {
+                Plugin.Log.LogWarning("[共同角色] 忽略本机未解锁的阵容项，保留已核对的大厅角色");
                 return;
             }
             var prefab = gm.GetCharacterPrefab((CharacterType)type.Value);

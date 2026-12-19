@@ -12,6 +12,7 @@ namespace BoomerangFuOnline.Runtime
         internal static int SkirmishSeed { get; private set; }
         private static readonly string Mode = ReadMode();
         internal static bool Active => Mode != "";
+        internal static bool Clash => Patches.SilentTestPatch.Enabled && Mode == "clash";
         internal static bool Keys => Mode == "keys";
         internal static bool Team => Mode == "team" || TeamKills;
         internal static bool TeamKills => Mode == "teamkills";
@@ -22,7 +23,8 @@ namespace BoomerangFuOnline.Runtime
         private static bool Rules => Mode == "rules";
         private static bool Homing => Mode == "homing" || Mode == "homingoff";
         internal static bool UnlockQuit => Mode == "unlockquit";
-        internal static bool Rematch => Mode == "rematch" || UnlockQuit;
+        internal static readonly string AwardTest = Patches.SilentTestPatch.Enabled && Mode.StartsWith("award") ? Mode : "";
+        internal static bool Rematch => Mode == "rematch" || UnlockQuit || AwardTest != "";
         internal static bool Late => Mode == "late";
         internal static bool GoldPaths => Mode == "goldpaths";
         internal static bool GoldLoss => Mode == "goldloss" || GoldPaths;
@@ -154,6 +156,7 @@ namespace BoomerangFuOnline.Runtime
                 sm.MatchSettings.victoryConditionGoldenBoomerang = VictoryCondition.Survival;
                 sm.matchScoreGoal = 2;
             }
+            if (Clash) ClashScenario.Configure();
             if (Rematch) Singleton<SettingsManager>.Instance.matchScoreGoal = 2;
             if (Team) TeamScenario.Configure(s);
             if (Rules || TeamKills) RuleScenario.Configure(Rules);
@@ -176,7 +179,7 @@ namespace BoomerangFuOnline.Runtime
                 RouteScenario.ChooseMaps(lm, list);
                 return;
             }
-            string name = Water ? "LevelCityCanals" : Rules || Rematch || Late || Golden || GoldLoss || Team ? "LevelCrate" : TestRoller ? "LevelRollerSweep" : Mode == "floor" ? "LevelFalling" : Mode == "teleport" || Mode == "edge" || Mode == "frag" || Combat || Mode == "recall" || Mode == "skills" || Mode == "combo" || Mode == "replicas" || Mode == "dual" || Mode == "guard" || Mode == "elements" ? "LevelCrate" : "LevelCityManholeCircle";
+            string name = Water ? "LevelCityCanals" : Clash || Rules || Rematch || Late || Golden || GoldLoss || Team ? "LevelCrate" : TestRoller ? "LevelRollerSweep" : Mode == "floor" ? "LevelFalling" : Mode == "teleport" || Mode == "edge" || Mode == "frag" || Combat || Mode == "recall" || Mode == "skills" || Mode == "combo" || Mode == "replicas" || Mode == "dual" || Mode == "guard" || Mode == "elements" ? "LevelCrate" : "LevelCityManholeCircle";
             if (Homing) name = "LevelCrate";
             if (Mode == "walk" || Keys) name = "LevelMiniIsland";
             var asset = lm.levelAssets.Find(a => a != null && a.path.EndsWith("/" + name + ".unity"));
@@ -195,6 +198,8 @@ namespace BoomerangFuOnline.Runtime
         {
             if (Mode == "") return;
             var gm = Singleton<GameManager>.Instance;
+            if (AwardTest != "" && gm) AwardScenario.Observe(s, gm);
+            if (Clash && gm) ClashScenario.Menu(s, gm);
             if (Rematch && gm) RematchScenario.Menu(s, gm);
             if (Team && gm) TeamScenario.Menu(s, gm);
             if (HidePlay && gm) HideScenario.Menu(s, gm);
@@ -219,6 +224,7 @@ namespace BoomerangFuOnline.Runtime
                 Plugin.Log.LogInfo($"[场景演练] 开始={Mode} 模式={Singleton<SettingsManager>.Instance.matchType} 组队={Singleton<SettingsManager>.Instance.teamMatch} 胜利={Singleton<SettingsManager>.Instance.GetVictoryCondition} 剩余命数={gm.players[0].numLivesLeft} 井数={Singleton<LevelManager>.Instance.level.allManholes.Length}");
             }
             float t = Time.realtimeSinceStartup - _start;
+            if (Clash) { ClashScenario.Tick(s, gm, t); return; }
             if (Keys) { KeyScenario.Tick(s, t); return; }
             if (Mode == "walk") { WalkScenario.Tick(s, gm, t); return; }
             if (Homing) { HomingScenario.Tick(s, gm, t); return; }

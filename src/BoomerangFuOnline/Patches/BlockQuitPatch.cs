@@ -22,16 +22,7 @@ namespace BoomerangFuOnline.Patches
             }
 
             Plugin.Log.LogInfo("[退出比赛] 主机放开退出：回主菜单，之后可以重新开局");
-            try
-            {
-                // 开局冷却 / 关卡去重 / 种子这些是"一局内"的状态，跨局必须清干净，
-                // 否则回主菜单点开始会被 6 秒冷却挡住、或者卡在大厅。
-                plugin.ResetMatchState();
-            }
-            catch (System.Exception ex)
-            {
-                Plugin.Log.LogWarning("[退出比赛] 重置开局状态失败：" + ex.Message);
-            }
+            // UIManager.QuitMatch 的统一后缀负责复位。
             return true;
         }
     }
