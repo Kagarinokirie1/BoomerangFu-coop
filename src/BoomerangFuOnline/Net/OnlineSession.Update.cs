@@ -31,6 +31,8 @@ namespace BoomerangFuOnline.Net
                         WriteRoute(w);
                         w.Write((byte)(ReadMapPacks?.Invoke() ?? MapPacks.Base));
                         w.Write(characters);
+                        w.Write((byte)LocalCount);
+                        for (int i = 0; i < LocalCount; i++) w.Write(ReadSelection?.Invoke(i) ?? 0);
                     }));
                 }
             }
@@ -252,8 +254,11 @@ namespace BoomerangFuOnline.Net
             }
         }
 
-        private void HandlePacket(IPEndPoint from, PacketType type, System.IO.BinaryReader body)
+        private void HandlePacket(IPEndPoint from, PacketType type, System.IO.BinaryReader body, bool ordered = false)
         {
+            // 可靠动作只允许经过校验房间、连接、代次、回合与顺序的交付通道。
+            if (!ordered && (type == PacketType.DiscThrow || type == PacketType.DiscRecycled ||
+                type == PacketType.PlayerDied || type == PacketType.StartMatch || type == PacketType.MatchConfig)) return;
             // ★ 2.25.42：按端点记收包时间（掉线判定用，见 TickPeerSilence）。
             if (Role == NetRole.Client && !Equals(from, _remote)) return;
             if (Role == NetRole.Host && !_peerSlotMap.ContainsKey(from) && type != PacketType.Hello &&

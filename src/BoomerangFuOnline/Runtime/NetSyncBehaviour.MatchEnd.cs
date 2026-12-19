@@ -8,13 +8,12 @@ namespace BoomerangFuOnline.Runtime
 {
     public sealed partial class NetSyncBehaviour
     {
+        private byte[] _victoryAwards;
+
         /// <summary>
-        /// 客机：主机赢了整场，照着走一遍 EndMatch（2.4.92）。
-        ///
-        /// 客机本地不判击杀，matchWinners 是空的，EndMatch 里那个"赢家"分支会退化成平局路径。
-        /// 所以先把赢家槽（主机视角 → Mirror 成本地槽）写进 matchWinners，再调原方法。
+        /// 客机按主机下发的胜者和本地回放展示胜利页，只在无法打开菜单时调用原版整场流程。
         /// </summary>
-        public void HandleMatchEnd(int winnerSlot)
+        public void HandleMatchEnd(int winnerSlot, byte[] awards)
         {
             if (Session == null || Session.Role != NetRole.Client || !Session.WorldReady || QuitPending || _matchEnded)
             {
@@ -25,23 +24,11 @@ namespace BoomerangFuOnline.Runtime
             {
                 return;
             }
+            _victoryAwards = awards;
             _matchEnded = true;
             _matchEndedAt = Time.realtimeSinceStartup;
             try
             {
-                // 2.4.94：客机这会儿还停在"回合结算"页上，直接重放 EndMatch 会被它盖住
-                // （日志显示 EndMatch 执行成功了，但玩家看不到获胜界面）。先把结算页关掉。
-                try
-                {
-                    var uiNow = Singleton<UIManager>.Instance;
-                    if (uiNow != null && uiNow.GetCurrentMenu() is UIMenuRoundEnd)
-                    {
-                        uiNow.PopMenu();
-                        Plugin.Log.LogInfo("[整场结束] 客机先关掉结算界面，再走获胜流程");
-                    }
-                }
-                catch { }
-
                 // 红蓝队固定使用 1、2 作为计分行号，只有个人赛按本地槽位换算。
                 int winner = Singleton<SettingsManager>.Instance.teamMatch ? winnerSlot : SlotMap.Mirror(winnerSlot);
                 if (Singleton<SettingsManager>.Instance.matchType == SettingsManager.MatchType.HideAndSeek)
@@ -59,7 +46,7 @@ namespace BoomerangFuOnline.Runtime
                     var endMenu = uiNow2 != null ? uiNow2.GetMenu(UIMenuBase.MenuType.MatchEnd) : null;
                     if (endMenu != null)
                     {
-                        uiNow2.PushMenu(endMenu);
+                        PushClientVictory(uiNow2, endMenu);
                         _matchEndForcedAt = Time.realtimeSinceStartup;
                         pushed = true;
                         Plugin.Log.LogInfo($"[整场结束] 客机直接推获胜页（获胜行 {winner}），不再重放 EndMatch");
@@ -278,18 +265,7 @@ namespace BoomerangFuOnline.Runtime
             {
                 return;
             }
-            if (Time.realtimeSinceStartup < Patches.ClientTeleportPatch.FireBlockUntil)
-            {
-                var d = Vector2.Distance(new Vector2(x, y), Patches.ClientTeleportPatch.FireBlockCenter);
-                if (d < 10f)
-                {
-                    if (_cellFireDiag++ < 20)
-                    {
-                        Plugin.Log.LogInfo($"[火格同步] 瞬移灭火窗口内，丢弃落点附近 {d:F1} 格的火格 ({x:F2},{y:F2})");
-                    }
-                    return;
-                }
-            }
+            if (Patches.ClientTeleportPatch.BlocksFire(new Vector2(x, y))) return;
             try
             {
                 cm.RegisterCell(CellManager.CellType.Fire, new Vector2(x, y),

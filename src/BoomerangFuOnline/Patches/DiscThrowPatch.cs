@@ -42,7 +42,7 @@ namespace BoomerangFuOnline.Patches
                 return true;
             }
             // 主机本体的镖照常扔
-            if (__instance.playerID == plugin.Session.LocalPlayerId)
+            if (plugin.Session.IsLocal(__instance.playerID))
             {
                 return true;
             }
@@ -59,17 +59,15 @@ namespace BoomerangFuOnline.Patches
         /// Postfix 里读 __instance.aimPower 时它已经被清零了 —— 日志里主机生成的镖
         /// 力度全是 0.00，镖飞不远、常常看着"贴脸打不中"。Prefix 先抓一份。
         /// </summary>
-        private static float _aimPowerAtThrow;
-
-        /// <summary>客机自己最近一次投掷的时刻（2.9.35 补镖兜底用）。</summary>
-        internal static float LastSelfThrowAt;
-
-        private static void Prefix(Player __instance)
+        private static void Prefix(Player __instance, out float __state)
         {
-            _aimPowerAtThrow = __instance != null ? __instance.aimPower : 0f;
+            __state = __instance != null ? __instance.aimPower : 0f;
         }
 
-        private static void Postfix(Player __instance, bool __result)
+        /// <summary>客机自己最近一次投掷的时刻（2.9.35 补镖兜底用）。</summary>
+        internal static readonly float[] LastSelfThrowAt = new float[SlotMap.MaxSlots];
+
+        private static void Postfix(Player __instance, bool __result, float __state)
         {
             if (!__result || __instance == null)
             {
@@ -86,21 +84,21 @@ namespace BoomerangFuOnline.Patches
                 return;
             }
             // 只报"自己"扔的镖；代理（代表主机）扔的镖是主机本地模拟的，不需要报
-            if (__instance.playerID != plugin.Session.LocalPlayerId)
+            if (!plugin.Session.IsLocal(__instance.playerID))
             {
                 return;
             }
 
-            LastSelfThrowAt = Time.realtimeSinceStartup;
+            LastSelfThrowAt[__instance.playerID] = Time.realtimeSinceStartup;
             var pos = __instance.transform.position;
             var dir = (Vector2)__instance.transform.up;
             // 力度必须一起发：主机那边要用它算 throwStrength / speedLimit，
             // 不然客机满蓄力扔出去的镖，在主机上只有零蓄力的力度。
-            plugin.Session.SendDiscThrow(new Vector2(pos.x, pos.y), dir, _aimPowerAtThrow);
+            plugin.Session.SendDiscThrow(new Vector2(pos.x, pos.y), dir, __state, __instance.playerID);
 
             Plugin.Log.LogInfo(
                 $"[投掷同步] 客机扔镖 → 上报主机 ({pos.x:F2},{pos.y:F2}) 方向({dir.x:F2},{dir.y:F2}) " +
-                $"力度={_aimPowerAtThrow:F2}");
+                $"力度={__state:F2}");
 
         }
     }

@@ -40,6 +40,8 @@ namespace BoomerangFuOnline.Patches
                 return;
             }
 
+            if (plugin.Session.HasTeamTable && Singleton<SettingsManager>.Instance.teamMatch)
+                Runtime.QuickMatch.ApplyTeamsToLobby(plugin.Session);
             var ids = new List<byte>();
             var types = new List<int>();
             for (int i = 0; i < lobby.uiPlayers.Length; i++)
@@ -49,6 +51,8 @@ namespace BoomerangFuOnline.Patches
                 {
                     continue;
                 }
+                if (!plugin.Session.IsLocal(u.playerID) && plugin.Session.TryGetPeerLobbyChar(u.playerID, out var selected))
+                    u.character = Runtime.QuickMatch.FindChar(lobby, (CharacterType)plugin.Session.ChooseCharacter(selected));
                 u.character = Runtime.QuickMatch.AllowedCharacter(lobby, u.character);
                 if (u.character == null)
                 {

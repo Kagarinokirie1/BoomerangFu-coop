@@ -18,6 +18,7 @@ namespace BoomerangFuOnline.Net
                     {
                         return;
                     }
+                    if (!ReadSeat(from, body, out byte lobbySlot)) return;
                     int lobbyChar = body.ReadInt32();
                     bool lobbyReady = body.ReadBoolean();
                     int mask = body.ReadInt32() & AllCharacters;
@@ -26,16 +27,10 @@ namespace BoomerangFuOnline.Net
                     if (mask == 0) return;
                     link.Characters = mask;
                     lobbyChar = ChooseCharacter(lobbyChar);
-                    byte lobbySlot;
-                    if (_peerSlotMap.TryGetValue(from, out lobbySlot))
-                    {
-                        // 按槽记一份：每个客机的角色只写自己那一格，互不覆盖。
-                        _peerLobbyChars[lobbySlot] = lobbyChar;
-                        Plugin.Log.LogInfo(
-                            $"[大厅] 槽 P{lobbySlot + 1} 上报角色 {(CharacterType)lobbyChar} ready={lobbyReady}");
-                    }
-                    // 老字段只代表**槽 1** 那个客机（和 _remote 同一条规矩，见 2.25.10）
-                    if (lobbySlot == 1 || _remote == null || _remote.Equals(from))
+
+                    _peerLobbyChars[lobbySlot] = lobbyChar;
+                    Plugin.Log.LogInfo($"[大厅] 槽 P{lobbySlot + 1} 上报角色 {(CharacterType)lobbyChar} ready={lobbyReady}");
+                    if (lobbySlot == LocalCount)
                     {
                         RemoteLobbyChar = lobbyChar;
                         RemoteLobbyReady = lobbyReady;
@@ -98,19 +93,23 @@ namespace BoomerangFuOnline.Net
                         return;
                     }
                     byte winner = body.ReadByte();
-                    HideWinners = body.ReadByte();
+                    byte hideWinners = body.ReadByte();
+                    var awards = body.ReadBytes(AwardBytes);
+                    if (winner >= SlotMap.MaxSlots || awards.Length != AwardBytes) return;
+                    HideWinners = hideWinners;
                     Plugin.Log.LogInfo($"[整场结束] 收到主机通知：赢家槽={winner}");
-                    OnMatchEnd?.Invoke(winner);
+                    OnMatchEnd?.Invoke(winner, awards);
                     break;
                 }
                 case PacketType.PlayerDied:
                 {
+                    if (body.ReadUInt32() != _rosterVersion) return;
                     byte id = body.ReadByte();
                     int deathType = body.ReadByte();
                     _lastRecvTime = Time.realtimeSinceStartup;
                     byte killer = body.ReadByte(), kind = body.ReadByte();
                     if (id >= SlotMap.MaxSlots || (Role == NetRole.Host &&
-                        (!_peerSlotMap.TryGetValue(from, out var slot) || slot != id))) return;
+                        !BelongsTo(from, id))) return;
                     OnPlayerDied?.Invoke(id, deathType, killer, kind);
                     break;
                 }
@@ -120,9 +119,7 @@ namespace BoomerangFuOnline.Net
                     {
                         return;
                     }
-                    byte posSlot = body.ReadByte();
-                    byte posKnown;
-                    if (!_peerSlotMap.TryGetValue(from, out posKnown))
+                    if (!ReadSeat(from, body, out byte posSlot))
                     {
                         return;   // 不认识的来源
                     }

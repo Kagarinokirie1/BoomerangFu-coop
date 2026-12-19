@@ -31,7 +31,7 @@ namespace BoomerangFuOnline.Runtime
                 return null;
             }
 
-            var owner = FindPlayer(ownerId);
+            var owner = FindPlayer(SlotMap.Mirror(ownerId));
             // Player.discPrefab 是 GameObject，GameManager.discPrefab 是 Disc 组件，统一成 GameObject
             GameObject prefabGo = null;
             if (owner != null && owner.discPrefab != null)

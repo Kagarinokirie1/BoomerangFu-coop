@@ -60,7 +60,7 @@ namespace BoomerangFuOnline.Runtime
                 AccessTools.Method(typeof(Player), "Revive").Invoke(p, null);
                 p.reviveTimer = 0f;
             }
-            if (p.playerID != Session.LocalPlayerId) _proxyState[p.playerID] = Actor.ActorState.Alive;
+            if (!Session.IsLocal(p.playerID)) _proxyState[p.playerID] = Actor.ActorState.Alive;
             PlaceRespawn(p, pos);
             Plugin.Log.LogInfo($"[组队救援] 房主槽={SlotMap.Unmirror(p.playerID)} 状态={p.actorState} 可见={p.character.IsVisible}");
         }

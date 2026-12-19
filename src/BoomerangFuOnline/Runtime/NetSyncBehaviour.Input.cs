@@ -46,6 +46,9 @@ namespace BoomerangFuOnline.Runtime
             if (Session.TryGetPeerInput(slot, out var frame, out _))
             {
                 source.Push(frame);
+                if (ScenarioCheck.Seats && Session.Role == NetRole.Host &&
+                    (frame.Move.sqrMagnitude > 0 || frame.Dash || frame.Attack || frame.Throw))
+                    Plugin.Log.LogInfo($"[同屏动作] 槽={slot} 方向={frame.Move.x:F0} 冲刺={frame.Dash} 挥刀={frame.Attack} 松键={frame.Throw}");
                 if (ScenarioCheck.AwardTest != "" && Session.Role == NetRole.Host && frame.Move.sqrMagnitude > 0.01f && !frame.Dash)
                     Plugin.Log.LogInfo($"[重开移动] 回合={Session.LoadedRound} 槽={slot}");
                 if (frame.Attack || frame.Throw || frame.Dash) _actionFrame = Time.frameCount;
@@ -58,22 +61,24 @@ namespace BoomerangFuOnline.Runtime
         /// <summary>客机侧箭头看门狗限流（2.7.1）。</summary>
         private static float _aimWatchAt;
 
-        private InputDispatch _dispatch;
-        internal void CaptureRelease() => _throwLatch = true;
-        private bool _attackLatch;
-        private bool _dashLatch;
-        private Vector2 _dashMove;
-        private bool _throwLatch;
+        private sealed class LocalState
+        {
+            internal InputDispatch Dispatch;
+            internal bool Attack, Dash, Throw, Retrieving;
+            internal Vector2 DashMove;
+            internal int Frame = -1;
+            internal float Charge, IgnoreUntil, DashUntil, AlignUntil;
+            internal InterpolatedTransform Interp;
+        }
 
-        /// <summary>
-        /// 输入上行。两边都发（主机也发，客机那边的 Bot 才会挥刀）。
-        /// 注意：客户端只在这里发一次，别在角色分支里再发一遍。
-        /// </summary>
-        /// <summary>
-        /// 2.14.5：客机「按住召回键」→ 告诉主机召回。
-        /// 条件是：没在瞄准（原版召回也要求 aimTimer==0）、本机手上已经没有本地镖、
-        /// 而且主机下发的列表里确实存在属于本机槽的镖。
-        /// </summary>
+        private readonly LocalState[] _locals = Array.ConvertAll(new byte[SlotMap.MaxSlots], _ => new LocalState());
+        private void ResetLocals()
+        {
+            for (int i = 0; i < _locals.Length; i++) _locals[i] = new LocalState();
+        }
+
+        internal void CaptureRelease(int id) => _locals[id].Throw = true;
+
         private bool WantRemoteRetrieve(Player local, PlayerInput input)
         {
             try
@@ -95,7 +100,7 @@ namespace BoomerangFuOnline.Runtime
                 for (int i = 0; i < Session.PeerDiscCount; i++)
                 {
                     var st = Session.PeerDiscs[i];
-                    if ((st.Visible & 1) != 0 && st.OwnerId == (Session.Role == NetRole.Host ? 0 : SlotMap.MySlotInHostView))
+                    if ((st.Visible & 1) != 0 && st.OwnerId == SlotMap.Unmirror(local.playerID))
                     {
                         return true;
                     }
@@ -105,28 +110,28 @@ namespace BoomerangFuOnline.Runtime
             return false;
         }
 
-        private int _inputFrame = -1;
 
-        internal void SendLocalInputOnce()
+
+        internal void SendLocalInputOnce(int id)
         {
             // LateUpdate 在本地输入没有运行时兜底。定时器、投掷松键和历史队列一帧只推进一次。
-            if (SuspendLoop || _inputFrame == Time.frameCount) return;
-            _inputFrame = Time.frameCount;
+            if (SuspendLoop || _locals[id].Frame == Time.frameCount) return;
+            _locals[id].Frame = Time.frameCount;
             var gm0 = Singleton<GameManager>.Instance;
             if (gm0 != null)
             {
-                var local0 = FindPlayer(gm0, Session.LocalPlayerId);
+                var local0 = FindPlayer(gm0, id);
                 var input0 = local0 != null ? local0.GetComponent<PlayerInput>() : null;
                 if (input0 != null)
                 {
-                    if (input0.inputAttack) _attackLatch = true;
+                    if (input0.inputAttack) _locals[id].Attack = true;
                     // 2.13.8：瞬移吃掉的那次冲刺不要再锁存，否则主机的代理会自己冲一下
-                    if (input0.inputDash && Time.realtimeSinceStartup >= Patches.ClientTeleportPatch.SuppressDashUntil)
+                    if (input0.inputDash && Time.realtimeSinceStartup >= Patches.ClientTeleportPatch.SuppressDashUntil[id])
                     {
-                        _dashLatch = true;
-                        _dashMove = input0.inputMove;
+                        _locals[id].Dash = true;
+                        _locals[id].DashMove = input0.inputMove;
                     }
-                    if (input0.inputThrow) _throwLatch = true;
+                    if (input0.inputThrow) _locals[id].Throw = true;
 
                     // （2.19.0 清理：按住 L 的位置/速度诊断已删除，问题已在 2.16.4/2.16.5 收口）
 
@@ -138,7 +143,7 @@ namespace BoomerangFuOnline.Runtime
                     // 表现就是"镖回来了、人卡在原地只能慢慢挪"。原版是接回镖即解除召回动作、能正常走路。
                     // 这里检测 retrieveCharge 的下降沿（>0 → 0）来触发一次 StopAiming：
                     // 只清瞄准状态，不动按键（inputThrowIsBlocked 仍然保持，所以还是必须松手才能再扔）。
-                    if (_lastRetrieveCharge > 0f && local0.retrieveCharge <= 0f)
+                    if (_locals[id].Charge > 0f && local0.retrieveCharge <= 0f)
                     {
                         try
                         {
@@ -152,22 +157,22 @@ namespace BoomerangFuOnline.Runtime
                         }
                         catch { }
                     }
-                    _lastRetrieveCharge = local0.retrieveCharge;
+                    _locals[id].Charge = local0.retrieveCharge;
 
                 }
             }
 
-            SendLocalInput();
+            SendLocalInput(id);
         }
 
-        private void SendLocalInput()
+        private void SendLocalInput(int id)
         {
             var gm = Singleton<GameManager>.Instance;
             if (gm == null)
             {
                 return;
             }
-            var local = FindPlayer(gm, Session.LocalPlayerId);
+            var local = FindPlayer(gm, id);
             if (local == null)
             {
                 return;
@@ -271,14 +276,14 @@ namespace BoomerangFuOnline.Runtime
             var frame = new InputFrame
             {
                 // 冲刺与按下瞬间的方向一同发送，不能被松杆帧覆盖。
-                Move = _dashLatch && Time.realtimeSinceStartup >= Patches.ClientTeleportPatch.SuppressDashUntil
-                    ? _dashMove : input.inputMove,
+                Move = _locals[id].Dash && Time.realtimeSinceStartup >= Patches.ClientTeleportPatch.SuppressDashUntil[id]
+                    ? _locals[id].DashMove : input.inputMove,
                 // 2.13.8：瞬移后的 0.3 秒内 dash 一律不上报（代理不该替这次瞬移再冲一下）
-                Dash = Time.realtimeSinceStartup < Patches.ClientTeleportPatch.SuppressDashUntil
+                Dash = Time.realtimeSinceStartup < Patches.ClientTeleportPatch.SuppressDashUntil[id]
                        ? false
-                       : (input.inputDash || _dashLatch),
-                Attack = input.inputAttack || _attackLatch,
-                Throw = input.inputThrow || _throwLatch,
+                       : (input.inputDash || _locals[id].Dash),
+                Attack = input.inputAttack || _locals[id].Attack,
+                Throw = input.inputThrow || _locals[id].Throw,
                 ThrowHeld = reportThrowHeld,
                 Wave = input.inputWave,
                 // 镖数上行：客机扔镖/捡镖/召回之后，主机上的代理要跟着变，
@@ -290,24 +295,24 @@ namespace BoomerangFuOnline.Runtime
                 // 客机没有实物镖，只上报按键意图，实际蓄力由主机的原版逻辑计算。
                 Retrieving = local.retrieveCharge > 0f || WantRemoteRetrieve(local, input),
             };
-            if (_dispatch.Due(frame, Time.unscaledDeltaTime, InputInterval))
-                Session.SendInput(frame);
-            _dashLatch = false;
-            _attackLatch = false;
-            _throwLatch = false;
+            if (_locals[id].Dispatch.Due(frame, Time.unscaledDeltaTime, InputInterval))
+                Session.SendInput(frame, id);
+            _locals[id].Dash = false;
+            _locals[id].Attack = false;
+            _locals[id].Throw = false;
 
             _sendDiag += 1;
             if (_sendDiag % 60 == 0)
             {
                 Diag.Log(
                     $"[输入诊断] {Session.Role} 发出 Throw={input.inputThrow} " +
-                    $"ThrowHeld={input.inputThrowHeld} 锁存={_throwLatch}");
+                    $"ThrowHeld={input.inputThrowHeld} 锁存={_locals[id].Throw}");
             }
         }
 
         private int _sendDiag;
         private int _throwReportDiag;
-        private float _lastRetrieveCharge;
+
         private int _throwRespawnDiag;
         private float _lastDiscRespawnAt;
         private int _retrieveEndDiag;

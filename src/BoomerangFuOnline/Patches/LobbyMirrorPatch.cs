@@ -83,11 +83,13 @@ namespace BoomerangFuOnline.Patches
                 slots[i] = default(OnlineSession.LobbySlot);
                 slots[i].PlayerId = (byte)i;
             }
-            slots[0].PlayerType = 1;
-            slots[0].CharType = (int)Runtime.QuickMatch.MyChar;
-            slots[0].Ready = 1;
-            slots[0].Name = session.LocalName;
-            for (int i = 1; i < n; i++)
+            for (int i = 0; i < session.LocalCount; i++)
+            {
+                slots[i].PlayerType = slots[i].Ready = 1;
+                slots[i].CharType = (int)Runtime.QuickMatch.Characters[i];
+                slots[i].Name = session.LocalName;
+            }
+            for (int i = session.LocalCount; i < n; i++)
             {
                 int c;
                 if (!session.TryGetPeerLobbyChar(i, out c))
@@ -164,7 +166,8 @@ namespace BoomerangFuOnline.Patches
                 _selfTimer = 0.5f;
                 Runtime.QuickMatch.CheckSelection(session);
                 // 用面板里选的角色，不要读 lobby 槽位 —— 那个字段常常是 null 或旧值
-                session.SendLobbySelf((int)Runtime.QuickMatch.MyChar, false);
+                for (int id = 0; id < session.LocalCount; id++)
+                    session.SendLobbySelf((int)Runtime.QuickMatch.Characters[id], false, id);
             }
 
             if (!session.HasLobbyState)

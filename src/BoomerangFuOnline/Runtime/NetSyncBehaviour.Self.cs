@@ -8,7 +8,7 @@ namespace BoomerangFuOnline.Runtime
 {
     public sealed partial class NetSyncBehaviour
     {
-        private void ConvergeSelfToAuthority()
+        private void ConvergeSelfToAuthority(int id)
         {
             if (Session.Role != NetRole.Client)
             {
@@ -19,7 +19,7 @@ namespace BoomerangFuOnline.Runtime
             {
                 return;
             }
-            var self = FindPlayer(gm, Session.LocalPlayerId);
+            var self = FindPlayer(gm, id);
             // 下坠期间仍需采样，原版有冲刺和瞬移自救窗口。
             if (self == null || self.actorState == Actor.ActorState.Dead)
             {
@@ -78,7 +78,7 @@ namespace BoomerangFuOnline.Runtime
 
             // 先采样回放帧供动作、道具和地形使用。普通步行位置在下方单独取最近确认帧。
             float renderTime = Time.realtimeSinceStartup - InterpDelay;
-            if (!SampleRemote(SlotMap.Unmirror(Session.LocalPlayerId), renderTime,
+            if (!SampleRemote(SlotMap.Unmirror(id), renderTime,
                               out var authPos, out float authRotZ, out _, out int authPower, out _, out _, out byte authExt, out var frame))
             {
                 return;
@@ -161,12 +161,12 @@ namespace BoomerangFuOnline.Runtime
             //   日志里权威位置说 18.25，实际对象还在 28.0（出生点附近），
             //   生命值 UI 绑在真身身上，所以一直留在原地。
             // 代理身上早就禁用了它，自己的角色漏了。
-            if (_selfInterp == null || _selfInterp.gameObject != self.gameObject)
+            if (_locals[id].Interp == null || _locals[id].Interp.gameObject != self.gameObject)
             {
-                _selfInterp = self.GetComponent<InterpolatedTransform>();
-                if (_selfInterp != null && _selfInterp.enabled)
+                _locals[id].Interp = self.GetComponent<InterpolatedTransform>();
+                if (_locals[id].Interp != null && _locals[id].Interp.enabled)
                 {
-                    _selfInterp.enabled = false;
+                    _locals[id].Interp.enabled = false;
                     var upd = self.GetComponent<InterpolatedTransformUpdater>();
                     if (upd != null)
                     {
@@ -176,7 +176,7 @@ namespace BoomerangFuOnline.Runtime
                 }
             }
 
-            if (Time.realtimeSinceStartup < _selfSnapIgnoreUntil)
+            if (Time.realtimeSinceStartup < _locals[id].IgnoreUntil)
             {
                 // 刚复活摆位，先让本地状态稳住，别被 100ms 前的旧帧拉回水里
                 return;
@@ -194,19 +194,19 @@ namespace BoomerangFuOnline.Runtime
             if (dashing)
             {
                 // 冲刺结束后再沿用 0.2 秒的实时目标，避免切回 100ms 插值时被往回拽一下
-                _dashLeadUntil = Time.realtimeSinceStartup + 0.15f;
+                _locals[id].DashUntil = Time.realtimeSinceStartup + 0.15f;
             }
-            bool useLead = Time.realtimeSinceStartup < _dashLeadUntil;
+            bool useLead = Time.realtimeSinceStartup < _locals[id].DashUntil;
 
             float leadDelay = dashing ? 0.05f : 0.03f;
             if (jumped || tunnel)
             {
-                _dashLeadUntil = 0;
+                _locals[id].DashUntil = 0;
                 self.transform.position = authTarget;
                 if (rbAuth != null) { rbAuth.position = authPos; rbAuth.velocity = Vector2.zero; }
                 Physics2D.SyncTransforms();
             }
-            else if (useLead && SampleRemote(SlotMap.Unmirror(Session.LocalPlayerId),
+            else if (useLead && SampleRemote(SlotMap.Unmirror(id),
                     Time.realtimeSinceStartup - leadDelay,
                     out var livePos, out _, out _, out _, out _, out _, out _, out var newer) && newer.WarpSeq == frame.WarpSeq && newer.TeleportSeq == frame.TeleportSeq)
             {

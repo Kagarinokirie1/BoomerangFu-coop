@@ -234,7 +234,7 @@ namespace BoomerangFuOnline.Runtime
                     }
                     return;
                 }
-                ApplyHandsAuthority(session);
+                for (int id = 0; id < session.LocalCount; id++) ApplyHandsAuthority(session, id);
                 ApplyDiscLife(session);   // v8：先把主机明说的"这颗没了"处理掉
                 RenderPeerDiscs(session);
                 SmoothShadows();

@@ -23,7 +23,7 @@ namespace BoomerangFuOnline.Patches
             {
                 return true;
             }
-            if (__instance.playerID == plugin.Session.LocalPlayerId)
+            if (plugin.Session.IsLocal(__instance.playerID))
             {
                 return true;   // 主机本体不管
             }

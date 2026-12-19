@@ -286,6 +286,13 @@ namespace BoomerangFuOnline
                 if (SlotMap.PlayerCount != 3) { Log.LogError("[设置补入] 第三人未到"); yield break; }
                 yield return new WaitForSecondsRealtime(0.7f);
             }
+            if (ScenarioCheck.SeatTeam && Session.Role == NetRole.Host)
+            {
+                float until = Time.realtimeSinceStartup + 8f;
+                while (!SeatScenario.TeamsReady(Session) && Time.realtimeSinceStartup < until) yield return null;
+                if (!SeatScenario.TeamsReady(Session)) { Log.LogError("[同屏组队] 选队超时"); yield break; }
+                QuickMatch.ApplyTeamsToLobby(Session);
+            }
             if (Runtime.ScenarioCheck.Team && Session.Role == NetRole.Host)
             {
                 float until = Time.realtimeSinceStartup + 8f;
@@ -406,16 +413,14 @@ namespace BoomerangFuOnline
             for (int i = 0; i < gm.players.Count; i++)
             {
                 var p = gm.players[i];
-                if (p == null || p.playerType != PlayerType.Bot)
+                if (p == null || Session.IsLocal(p.playerID) || p.playerType != PlayerType.Bot)
                 {
                     continue;
                 }
                 var source = RemoteInputSource.Attach(p);
                 Sync.RegisterRemote(p.playerID, source);
                 Log.LogInfo($"远端玩家已接管 Bot 槽 playerID={p.playerID}");
-                return;
             }
-            Log.LogWarning("局里没有 Bot 槽，请在主菜单加一个 Bot 后再开局");
         }
     }
 }

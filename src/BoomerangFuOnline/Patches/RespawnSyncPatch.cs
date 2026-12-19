@@ -44,8 +44,8 @@ namespace BoomerangFuOnline.Patches
             {
                 return;
             }
-            if (plugin.Session.Role == NetRole.Client && __instance.playerID == plugin.Session.LocalPlayerId)
-                plugin.Sync?.ProtectSelfRespawn();
+            if (plugin.Session.Role == NetRole.Client && plugin.Session.IsLocal(__instance.playerID))
+                plugin.Sync?.ProtectSelfRespawn(__instance.playerID);
             if (plugin.Session.Role != NetRole.Host)
             {
                 return;
@@ -69,18 +69,21 @@ namespace BoomerangFuOnline.Patches
         {
             var s = Plugin.Instance?.Session;
             if (s == null || s.Role != NetRole.Client || !s.WorldReady || !player ||
-                player.playerID != s.LocalPlayerId || delay <= 0.3f ||
+                !s.IsLocal(player.playerID) || delay <= 0.3f ||
                 Singleton<SettingsManager>.Instance.matchType != SettingsManager.MatchType.GoldenDisc) return;
-            __result = WaitForPosition(__result, __instance, s, s.Generation, s.LoadedRound);
+            __result = WaitForPosition(__result, __instance, s, s.Generation, s.LoadedRound, SlotMap.Unmirror(player.playerID));
         }
 
         private static IEnumerator WaitForPosition(IEnumerator original, GameManager gm, OnlineSession s,
-            int generation, int round)
+            int generation, int round, int slot)
         {
             // GameManager.cs 2216 起先等待、蒸发，再等待 0.3 秒，然后选点并执行 Init。
             int waits = 0;
-            while (original.MoveNext())
+            while (true)
             {
+                SelfRespawnPointPatch.Current = slot;
+                try { if (!original.MoveNext()) yield break; }
+                finally { SelfRespawnPointPatch.Current = -1; }
                 var step = original.Current;
                 yield return step;
                 if (!(step is WaitForSeconds) || ++waits != 2) continue;
@@ -89,10 +92,10 @@ namespace BoomerangFuOnline.Patches
                     if (!gm || !s.Connected || s.Generation != generation || s.LoadedRound != round ||
                         (gm.gameState != GameManager.GameState.Playing && gm.gameState != GameManager.GameState.Paused))
                         yield break;
-                    if (s.PeekRespawn(SlotMap.MySlotInHostView, out _)) break;
+                    if (s.PeekRespawn(slot, out _)) break;
                     yield return null;
                 }
-                Plugin.Log.LogInfo($"[金镖复活] 房主已确认 回合={round} 槽={SlotMap.MySlotInHostView}");
+                Plugin.Log.LogInfo($"[金镖复活] 房主已确认 回合={round} 槽={slot}");
             }
         }
     }
@@ -102,11 +105,12 @@ namespace BoomerangFuOnline.Patches
     [HarmonyPatch(typeof(LevelManager), "FindRandomPlayerRespawnPoint")]
     internal static class SelfRespawnPointPatch
     {
+        internal static int Current = -1;
         private static bool Prefix(ref Vector3 __result)
         {
             var s = Plugin.Instance?.Session;
             if (s == null || s.Role != NetRole.Client || !s.Connected || !s.WorldReady ||
-                !s.PeekRespawn(SlotMap.MySlotInHostView, out var pos)) return true;
+                Current < 0 || !s.PeekRespawn(Current, out var pos)) return true;
             __result = new Vector3(pos.x, pos.y, Actor.zPos);
             return false;
         }

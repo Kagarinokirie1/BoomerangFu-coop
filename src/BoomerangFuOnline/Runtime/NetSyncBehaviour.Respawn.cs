@@ -72,10 +72,10 @@ namespace BoomerangFuOnline.Runtime
         private int _jtProxyId;
 
         // 原生复活协程可在 Update 和 LateUpdate 之间完成，必须在 Init 返回前挡住旧快照。
-        internal void ProtectSelfRespawn()
+        internal void ProtectSelfRespawn(int id)
         {
-            _selfSnapIgnoreUntil = Time.realtimeSinceStartup + 0.4f;
-            _dashLeadUntil = 0f;
+            _locals[id].IgnoreUntil = Time.realtimeSinceStartup + 0.4f;
+            _locals[id].DashUntil = 0f;
         }
 
         private void ApplyRespawnPos()
@@ -94,7 +94,7 @@ namespace BoomerangFuOnline.Runtime
                 }
                 // 位置消息常比用于插值的存活快照早到。保留坐标到代理准备复活，避免等到超时。
                 if (player.actorState == Actor.ActorState.Dead &&
-                    (player.playerID == Session.LocalPlayerId || !_reviveHoldUntil.ContainsKey(player.playerID))) continue;
+                    (Session.IsLocal(player.playerID) || !_reviveHoldUntil.ContainsKey(player.playerID))) continue;
                 if (Session.TakeRespawn(slot, out var pos))
                     PlaceRespawn(player, pos);
             }
@@ -108,7 +108,7 @@ namespace BoomerangFuOnline.Runtime
             // 摆到复活点之后，回放缓冲里还残留着"落水前"的那几帧。
             // 如果立刻又按网络位置覆盖，角色会被拉回死亡点、再跳过来 ——
             // 看起来就是"以一个极高的速度从水里飞回出生点"。给一小段豁免时间。
-            if (localId == Session.LocalPlayerId) ProtectSelfRespawn();
+            if (Session.IsLocal(localId)) ProtectSelfRespawn(localId);
             // 代理同样要豁免（这段注释里的意思以前只作用于本体，代理其实没被保护）
             _proxySnapIgnoreUntil[localId] = Time.realtimeSinceStartup + 0.4f;
             EnsureVisible(p, "摆复活点时");
@@ -277,7 +277,7 @@ namespace BoomerangFuOnline.Runtime
             Array.Copy(snap.Players, entry.Players, entry.Count);
             _snaps.Add(entry);
 
-            ApplyPeerKnockback(entry);
+            for (int id = 0; id < Session.LocalCount; id++) ApplyPeerKnockback(entry, id);
 
             // 丢掉过旧的帧，至少保留两帧供插值
             float cutoff = Time.realtimeSinceStartup - MaxBufferAge;
@@ -306,7 +306,7 @@ namespace BoomerangFuOnline.Runtime
         /// <summary>
         /// 2.23.4：取**最新一帧**快照里「主机视角的我」的位置与速度（不插值、不减 100ms 延迟）。
         ///</summary>
-        private float _dashLeadUntil;
+
 
         /// <summary>冲刺只有 ~0.25 秒，用 100ms 前的插值位置当目标会把轨迹压扁成「原地跳一下、再被拽过去」。</summary>
         private bool LatestSelfState(out Vector3 pos, out Vector2 vel)

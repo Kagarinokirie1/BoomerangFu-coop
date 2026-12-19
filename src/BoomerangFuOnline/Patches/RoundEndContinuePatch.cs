@@ -7,13 +7,19 @@ namespace BoomerangFuOnline.Patches
     [HarmonyPatch(typeof(UIMenuMatchEnd), "UIResponse_Rematch")]
     internal static class HostOnlyRematchPatch
     {
+        private static int _last = -1;
         private static bool Prefix(UIMenuMatchEnd __instance)
         {
             var s = Plugin.Instance?.Session;
             if (s == null || !s.Connected) return true;
             if (SilentTestPatch.Enabled && Runtime.ScenarioCheck.Rematch && !Runtime.RematchScenario.Clicking)
                 return false;
-            if (s.Role != NetRole.Client) return true;
+            if (s.Role != NetRole.Client)
+            {
+                if (_last == UnityEngine.Time.frameCount) return false;
+                _last = UnityEngine.Time.frameCount;
+                return true;
+            }
             __instance.rematchButton?.GetComponent<UIButtonStyle>()?.Shake();
             Plugin.Log.LogInfo("[整场重开] 客机等待主机继续");
             return false;
@@ -34,6 +40,7 @@ namespace BoomerangFuOnline.Patches
     [HarmonyPatch(typeof(UIMenuRoundEnd), "UIResponse_Continue")]
     internal static class HostOnlyRoundEndContinuePatch
     {
+        private static int _last = -1;
         private static bool Prefix(UIMenuRoundEnd __instance)
         {
             var plugin = Plugin.Instance;
@@ -44,6 +51,8 @@ namespace BoomerangFuOnline.Patches
             if (plugin.Session.Role == NetRole.Host)
             {
                 if (SilentTestPatch.Enabled && Runtime.ScenarioCheck.Rematch) return Runtime.RematchScenario.Clicking;
+                if (_last == UnityEngine.Time.frameCount) return false;
+                _last = UnityEngine.Time.frameCount;
                 if (Runtime.ScenarioCheck.Clash) return Runtime.ClashScenario.Continuing;
                 if (SilentTestPatch.Enabled && Runtime.ScenarioCheck.Team) return Runtime.TeamScenario.Continuing;
                 if (SilentTestPatch.Enabled && Runtime.ScenarioCheck.HidePlay) return Runtime.HideScenario.Continuing;

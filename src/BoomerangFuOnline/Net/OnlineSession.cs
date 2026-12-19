@@ -33,8 +33,7 @@ namespace BoomerangFuOnline.Net
             = new System.Collections.Generic.List<IPEndPoint>();
 
         /// <summary>
-        /// 2.25.8：端点 → 分配给它的**主机视角槽位**（1..5，0 留给主机自己）。
-        /// 第一个客机拿到 1（和原来完全一致），后面依次 2、3…。
+        /// 端点对应的主机起始槽。房主先占 LocalCount 席，后续每组宽度见 _width。
         /// </summary>
         private readonly System.Collections.Generic.Dictionary<IPEndPoint, byte> _peerSlotMap
             = new System.Collections.Generic.Dictionary<IPEndPoint, byte>();
@@ -67,7 +66,9 @@ namespace BoomerangFuOnline.Net
             {
                 return string.Empty;
             }
-            var list = new System.Collections.Generic.List<byte>(_peerSlotMap.Values);
+            var list = new System.Collections.Generic.List<byte>();
+            foreach (byte first in _peerSlotMap.Values)
+                for (byte i = first; i < first + _width[first]; i++) list.Add(i);
             list.Sort();
             var sb = new System.Text.StringBuilder();
             for (int i = 0; i < list.Count; i++)
@@ -80,7 +81,7 @@ namespace BoomerangFuOnline.Net
                 if (showTransport)
                 {
                     foreach (var endpoint in _peerSlotMap)
-                        if (endpoint.Value == list[i])
+                        if (BelongsTo(endpoint.Key, list[i]))
                             sb.Append(SteamPeer.IsSteamEndpoint(endpoint.Key) ? " Steam" : " UDP");
                 }
             }

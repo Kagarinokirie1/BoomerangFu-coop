@@ -31,7 +31,7 @@ namespace BoomerangFuOnline.Runtime
                     // ★ 2.25.21：主机侧 **OwnerId 已经是主机视角，不能再 Mirror**。
                     // 以前这里多翻一次（1-x），三开时槽 2 翻成 -1，于是
                     // 「主机的槽2 代理那颗镖本机已经在模拟」这件事判不出来 → 多画一层影子。
-                    if (st.OwnerId == 0)
+                    if (session.IsLocal(st.OwnerId))
                     {
                         continue;   // 主机自己那颗，本机一定在模拟
                     }
@@ -322,6 +322,10 @@ namespace BoomerangFuOnline.Runtime
                 }
 
                 bool golden = (st.Flags & 2) != 0;
+                // 只在状态变化时切换。原版子粒子自行循环，每包重播会让光圈停在起点。
+                bool spawn = golden && (st.Flags & OnlineSession.DiscState.GoldenSpawn) != 0;
+                if (sh.GoldenSpawnPfx && sh.GoldenSpawnPfx.activeSelf != spawn)
+                    sh.GoldenSpawnPfx.SetActive(spawn);
                 if (sh.GoldenPfx != null && sh.GoldenPfx.activeSelf != golden)
                 {
                     sh.GoldenPfx.SetActive(golden);
@@ -372,7 +376,7 @@ namespace BoomerangFuOnline.Runtime
 
             // （2.19.0 清理：v8 的 [镖诊断] 已删除 —— 分裂镖对不上/多一颗的问题已在 2.10.1 收口）
 
-            AlignOwnDiscs(session);
+            for (int id = 0; id < session.LocalCount; id++) AlignOwnDiscs(session, id);
 
             if (_shadows.Count > 0)
             {

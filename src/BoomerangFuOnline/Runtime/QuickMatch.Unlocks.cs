@@ -27,10 +27,13 @@ namespace BoomerangFuOnline.Runtime
 
         internal static void CheckSelection(OnlineSession session)
         {
-            var next = (CharacterType)session.ChooseCharacter((int)MyChar);
-            if (next == CharacterType.None || MyChar == next) return;
-            Plugin.Log.LogInfo($"[共同角色] 房间有人未解锁 {MyChar}，已改选 {next}");
-            MyChar = next;
+            for (int i = 0; i < session.LocalCount; i++)
+            {
+                var next = (CharacterType)session.ChooseCharacter((int)Characters[i]);
+                if (next == CharacterType.None || Characters[i] == next) continue;
+                Plugin.Log.LogInfo($"[共同角色] 本机 {i + 1} 的 {Characters[i]} 未共同解锁，改选 {next}");
+                Characters[i] = next;
+            }
         }
 
         internal static Character AllowedCharacter(UIMenuLobby lobby, Character original)

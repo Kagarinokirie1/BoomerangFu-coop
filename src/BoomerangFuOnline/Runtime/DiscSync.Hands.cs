@@ -30,16 +30,16 @@ namespace BoomerangFuOnline.Runtime
         }
 
         /// <summary>客机按自己的主机槽位对齐手持数。</summary>
-        private static void ApplyHandsAuthority(OnlineSession session)
+        private static void ApplyHandsAuthority(OnlineSession session, int id)
         {
-            int slot = SlotMap.MySlotInHostView;
+            int slot = SlotMap.Unmirror(id);
             if (slot <= 0 || slot >= SlotMap.MaxSlots) return;
             var st = session.DiscHands[slot];
-            var local = FindPlayer(session.LocalPlayerId);
+            var local = FindPlayer(id);
             if (st.Seq == 0 || local == null || !local.character || local.actorState == Actor.ActorState.Dead) return;
             // 投掷预测期间不能把旧帧中的镖塞回手里。拒投或丢包后以持续下发的全量帧纠正。
-            int diff = (st.Ack - LocalThrowCount) & 0xFF;
-            if (diff >= 128 && Time.realtimeSinceStartup - Patches.DiscThrowPatch.LastSelfThrowAt < 1f) return;
+            int diff = (st.Ack - LocalThrowCount[id]) & 0xFF;
+            if (diff >= 128 && Time.realtimeSinceStartup - Patches.DiscThrowPatch.LastSelfThrowAt[id] < 1f) return;
             int want = st.Has;
             if (local.HasDiscs != want)
             {

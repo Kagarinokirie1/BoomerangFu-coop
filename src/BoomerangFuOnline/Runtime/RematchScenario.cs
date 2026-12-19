@@ -32,7 +32,7 @@ namespace BoomerangFuOnline.Runtime
             bool host = s.Role == NetRole.Host;
             if (menu is UIMenuUnlocked unlock)
             {
-                bool keep = ScenarioCheck.AwardTest != "" || !host && SlotMap.MySlotInHostView == (ScenarioCheck.UnlockQuit ? 1 : 2) && _round == 1;
+                bool keep = ScenarioCheck.AwardTest != "" || !ScenarioCheck.SeatRematch && !host && SlotMap.MySlotInHostView == (ScenarioCheck.UnlockQuit ? 1 : 2) && _round == 1;
                 if (_overlay != _round)
                 {
                     _overlay = _round;
@@ -51,6 +51,7 @@ namespace BoomerangFuOnline.Runtime
                 finally { Clicking = false; }
             }
             if (!(menu is UIMenuMatchEnd end)) return;
+            if (ScenarioCheck.SeatRematch) VictoryScenario.Check(s, end);
             if (_end != _round)
             {
                 _end = _round;
@@ -127,9 +128,10 @@ namespace BoomerangFuOnline.Runtime
                 if (old || cur != null) Plugin.Log.LogError("[重开检查] 上局菜单仍在");
             }
             if (ScenarioCheck.AwardTest != "" && _round >= 2 && !AwardScenario.Playing(s, gm, t)) return;
-            if (!host || _round >= 3 || _step >= 2 || t < (ScenarioCheck.UnlockQuit ? 10f : 4.3f) + _step * 0.65f) return;
+            int limit = ScenarioCheck.SeatRematch ? 4 : 3;
+            if (!host || _round >= limit || _step >= gm.players.Count - 1 || t < (ScenarioCheck.SeatRematch ? 5.5f : ScenarioCheck.UnlockQuit ? 10f : 4.3f) + _step * 0.65f) return;
             int winner = _round - 1;
-            var victim = gm.players.Find(p => p.playerID == (winner + 1 + _step) % 3);
+            var victim = gm.players.Find(p => p.playerID == (winner + 1 + _step) % gm.players.Count);
             victim.killer = gm.players.Find(p => p.playerID == winner);
             _step++;
             victim.Die(Actor.DeathType.melee);

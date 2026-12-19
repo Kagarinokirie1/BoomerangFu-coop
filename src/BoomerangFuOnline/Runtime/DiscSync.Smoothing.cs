@@ -121,11 +121,7 @@ namespace BoomerangFuOnline.Runtime
             // 「瞬移灭火窗口内丢弃」0 条，而人照样被点着。真正的来源是这里：
             // 影子镖自己按 Flags bit5/6 每 0.4 格 RegisterCell（EmitPathFx），
             // 客机瞬移落点就是那颗镖的位置，于是它落地后继续在脚下铺火 → 人当场被点着。
-            if (Time.realtimeSinceStartup < Patches.ClientTeleportPatch.FireBlockUntil
-                && Vector2.Distance((Vector2)pos, Patches.ClientTeleportPatch.FireBlockCenter) < 10f)
-            {
-                return;
-            }
+            if (Patches.ClientTeleportPatch.BlocksFire(pos)) return;
 
             if (!sh.FxInited)
             {

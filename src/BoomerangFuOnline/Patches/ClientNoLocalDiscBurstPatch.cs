@@ -16,7 +16,7 @@ namespace BoomerangFuOnline.Patches
                 return true;
             }
             if (__instance == null || __instance.DiscOwner == null
-                || __instance.DiscOwner.playerID != plugin.Session.LocalPlayerId)
+                || !plugin.Session.IsLocal(__instance.DiscOwner.playerID))
             {
                 return true;
             }

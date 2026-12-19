@@ -12,9 +12,12 @@ namespace BoomerangFuOnline.Patches
         private static void Postfix(GameManager __instance, bool __runOriginal)
         {
             var s = Plugin.Instance?.Session;
-            if (!__runOriginal || s == null || !s.Connected || s.Role != NetRole.Host || DecoySync.Disabled) return;
+            if (!__runOriginal || s == null || !s.Connected || DecoySync.Disabled) return;
             var list = __instance.activeDecoys;
-            if (list.Count > 0) DecoySync.Created(list[list.Count - 1]);
+            if (list.Count == 0) return;
+            var decoy = list[list.Count - 1];
+            if (s.Role == NetRole.Host) DecoySync.Created(decoy);
+            GoldenDecoyVisual.Attach(decoy);
         }
     }
 

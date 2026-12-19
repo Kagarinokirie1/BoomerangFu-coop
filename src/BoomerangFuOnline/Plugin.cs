@@ -113,9 +113,11 @@ namespace BoomerangFuOnline
             }
 
             Session = new OnlineSession();
+            if (ScenarioCheck.Seats) SeatScenario.Setup(Session);
             Session.InMatchSettings = () => Singleton<UIManager>.Instance?.GetCurrentMenu() is UIMenuMatchSettings;
             Session.ReadMapPacks = Runtime.SharedMaps.ReadLocal;
             Session.ReadCharacters = Runtime.QuickMatch.ReadUnlocked;
+            Session.ReadSelection = i => (int)QuickMatch.Characters[i];
             Session.OnClash += Patches.ClashPatch.Play;
             Session.SettingsRosterChanged += Runtime.QuickMatch.RefreshSettingsRoster;
             Friends = new SteamFriendsLink(Session);
@@ -157,10 +159,7 @@ namespace BoomerangFuOnline
                 }
             };
 
-            Session.OnMatchEnd += winnerSlot =>
-            {
-                Sync.HandleMatchEnd(winnerSlot);
-            };
+            Session.OnMatchEnd += Sync.HandleMatchEnd;
 
             Session.OnPlayerDied += Sync.HandleRemoteDeath;
 
@@ -237,6 +236,7 @@ namespace BoomerangFuOnline
         private void Update()
         {
             SilentTestPatch.CheckExit();
+            LocalDevices.Refresh(Session);
             // 2.9.23：联机测试时自动补道具（组合排查用，单人无影响）
             try
             {
@@ -394,6 +394,7 @@ namespace BoomerangFuOnline
                     var gmAuto = Singleton<GameManager>.Instance;
                     var uiAuto = Singleton<UIManager>.Instance;
                     if (gmAuto == null || uiAuto == null ||
+                        (ScenarioCheck.Seats && Session.ActivePlayers < SeatScenario.Total) ||
                         (SilentTestPatch.Enabled && (ScenarioCheck.Clash || ScenarioCheck.Team) && Session.ActivePeerCount < 2))
                     {
                         _autoStartTimer = 2f;

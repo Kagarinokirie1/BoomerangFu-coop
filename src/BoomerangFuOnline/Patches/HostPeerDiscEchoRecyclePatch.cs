@@ -74,7 +74,7 @@ namespace BoomerangFuOnline.Patches
                 // ★ 2.25.23：主机侧只要"主人是客机代理"（playerID != 0）就处理。
                 // 以前写的是 Mirror(LocalPlayerId) = 恒等于 1，只认第一个客机。
                 var owner = __instance.DiscOwner;
-                if (owner == null || owner.playerID == 0)
+                if (owner == null || plugin.Session.IsLocal(owner.playerID))
                 {
                     return;
                 }

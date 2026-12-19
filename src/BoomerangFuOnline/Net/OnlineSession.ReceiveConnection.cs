@@ -23,10 +23,12 @@ namespace BoomerangFuOnline.Net
                     if (Role == NetRole.Client && !Connected && body.ReadUInt32() == _clientId)
                     {
                         bool characters = body.ReadBoolean();
+                        bool full = body.ReadBoolean();
                         StopInternal();
                         CharacterJoinRejected = characters;
-                        MapJoinRejected = !characters;
-                        Plugin.Log.LogWarning(characters ? "[共同角色] 房间角色不兼容" : "[共同地图] 本场含未解锁地图，请等房主返回设置后再加入");
+                        SeatsRejected = full;
+                        MapJoinRejected = !characters && !full;
+                        Plugin.Log.LogWarning(full ? "房间剩余席位不足" : characters ? "[共同角色] 房间角色不兼容" : "[共同地图] 本场含未解锁地图，请等房主返回设置后再加入");
                     }
                     break;
                 case PacketType.Hello:
@@ -47,20 +49,28 @@ namespace BoomerangFuOnline.Net
                     var maps = (MapPacks)body.ReadByte() & MapPacks.All;
                     if (peerId == 0) return;
                     int characters = body.ReadInt32() & AllCharacters;
-                    if (LocalCharacters == 0) return;
+                    byte size = body.ReadByte();
+                    if (LocalCharacters == 0 || size < 1 || size >= SlotMap.MaxSlots || _departed.Contains(peerId)) return;
+                    var selection = new int[size];
+                    for (int i = 0; i < size; i++) selection[i] = body.ReadInt32();
+                    bool known = _clientSlots.TryGetValue(peerId, out var allocated);
+                    if (known && _width[allocated] != size) return;
+                    int replacing = _peerSlotMap.TryGetValue(from, out var prior) ? _width[prior] : 0;
+                    bool full = !known && (ActivePlayers - replacing + size > SlotMap.MaxSlots ||
+                        WorldReady && InMatchSettings?.Invoke() != true && FindBlock(size, from) == 0);
                     bool incompatible = (RequiredCharacters & ~characters) != 0 || (CommonCharacters() & characters) == 0;
-                    if (!_clientSlots.ContainsKey(peerId) && (incompatible || !CanJoinWith(maps)))
+                    if (!known && (full || incompatible || !CanJoinWith(maps)))
                     {
                         _peer.Send(from, NetProtocol.Build(PacketType.MapMismatch, w =>
                         {
                             w.Write(peerId);
                             w.Write(incompatible);
+                            w.Write(full);
                         }));
                         return;
                     }
                     bool isNew = !_peerSlotMap.ContainsKey(from);
-                    bool slotChanged = isNew && _clientSlots.ContainsKey(peerId);
-                    if (_clientSlots.ContainsKey(peerId))
+                    if (known)
                     {
                         if (!ObserveRoute(peerId, route, from)) return;
                     }
@@ -68,73 +78,46 @@ namespace BoomerangFuOnline.Net
                         RemovePeer(from, "同一端点重新加入", true);
 
                     // ★ 2.25.8：**给这个客机分配一个主机视角槽位。**
-                    // 以前这里写死发 RemotePlayerId(=1)，等于只支持一个客机。
-                    // 现在按端点分配：第一个还是 1（行为不变），之后 2、3…
-                    // 注：接收侧的「按端点分发输入」还没做，所以第二个客机暂时只登记、不生效。
-                    byte mySlot;
-                    bool joining = !_peerSlotMap.TryGetValue(from, out mySlot);
+                    bool joining = !_peerSlotMap.TryGetValue(from, out byte mySlot);
                     if (joining)
                     {
-                        mySlot = 0;
-                        for (byte cand = 1; cand < SlotMap.MaxSlots; cand++)
-                        {
-                            bool used = false;
-                            foreach (var v in _peerSlotMap.Values)
-                            {
-                                if (v == cand)
-                                {
-                                    used = true;
-                                    break;
-                                }
-                            }
-                            if (!used)
-                            {
-                                mySlot = cand;
-                                break;
-                            }
-                        }
-                        if (mySlot == 0)
-                        {
-                            Plugin.Log.LogWarning("房间已满");
-                            return;
-                        }
+                        if (FindBlock(size, from) == 0) CompactPeerSlots();
+                        mySlot = FindBlock(size, from);
+                        if (mySlot == 0) return;
                         Steam?.Confirm(from);
-                        ForgetSlot(mySlot);
-                        // 新加入大厅的玩家需要亲自选队，换端口沿用原会话，不走此分支。
-                        if (!WorldReady || InMatchSettings?.Invoke() == true) Teams[mySlot] = 0;
+                        _width[mySlot] = size;
+                        for (byte i = mySlot; i < mySlot + size; i++)
+                        {
+                            ForgetSlot(i);
+                            if (!WorldReady || InMatchSettings?.Invoke() == true) Teams[i] = 0;
+                            _peerNames[i] = name ?? string.Empty;
+                        }
                         _links[from] = new OrderedChannel(peerId, ++_connectionSerial, _room) { Maps = maps, Characters = characters };
                         _peerSlotMap[from] = mySlot;
-                        if (peerId != 0)
-                        {
-                            _clientSlots[peerId] = mySlot;   // 2.25.94：记住会话 id 对应的槽
-                        }
-                        _peerNames[mySlot] = name ?? string.Empty;   // 2.25.16：名单要显示是谁
+                        _clientSlots[peerId] = mySlot;
+                        for (int i = 0; i < size; i++)
+                            if (selection[i] != 0) _peerLobbyChars[(byte)(mySlot + i)] = ChooseCharacter(selection[i]);
                         if (_remote != null && !_extraRemotes.Contains(from) && !from.Equals(_remote))
                         {
                             _extraRemotes.Add(from);
                         }
-                        Plugin.Log.LogInfo($"[握手] {name}@{from} → 分配槽位 P{mySlot + 1}");
+                        Plugin.Log.LogInfo($"[握手] {name}@{from} → 分配首槽 P{mySlot + 1} 人数={size}");
                     }
 
-                    // ★ 2.25.9：**`_remote` 只代表「槽 1 的那个客机」。**
-                    //
-                    // 以前这里无条件 `_remote = from`：第二个客机一连上就把主对端抢过去，
-                    // 之后所有 `_remote.Equals(from)` 的判断都会拒收第一个客机的包 ——
-                    // 表现就是「后来的客机一进来，先来的那个直接掉线」。
-                    // 现在只有分配到槽 1 的端点才更新 `_remote` 与 RemoteName。
+                    // 首个端点单独保存在 _remote，其余端点进入广播列表。
                     if (_remote == null || from.Equals(_remote))
                     {
                         _remote = from;
                         _extraRemotes.Remove(from);
                         RemoteName = name ?? string.Empty;
                     }
-                    if (isNew || slotChanged)
+                    if (isNew || joining)
                     {
                         Plugin.Log.LogInfo($"客户端 {name} @ {from} 请求加入（槽 P{mySlot + 1}）");
                     }
                     if (joining) PublishRoster(false);
                     else SendWelcome(from);
-                    SlotMap.MySlotInHostView = 0;
+                    SlotMap.Configure(_participants, 0, LocalCount);
                     if (joining)
                     {
                         _lastRoute[peerId] = route;
@@ -147,15 +130,8 @@ namespace BoomerangFuOnline.Net
                         }
                     }
                     _peerLastRecv[from] = Time.realtimeSinceStartup;
-                    if (isNew || !Connected)
-                    {
-                        _lastRecvTime = Time.realtimeSinceStartup;
-                        SetConnected(true);
-                    }
-                    else
-                    {
-                        _lastRecvTime = Time.realtimeSinceStartup;
-                    }
+                    _lastRecvTime = Time.realtimeSinceStartup;
+                    SetConnected(true);
                     break;
                 }
                 case PacketType.Welcome:
@@ -166,17 +142,12 @@ namespace BoomerangFuOnline.Net
                     }
                     string version = body.ReadString();
                     byte remoteId = body.ReadByte();
-                    byte hostId = body.ReadByte();
+                    if (body.ReadByte() != 0) return;
                     if (version != PluginInfo.Version)
                     {
                         Plugin.Log.LogError("主机版本不一致，拒绝连接");
                         return;
                     }
-                    // ★ 2.25.8：Welcome 里的字节含义明确化：
-                    //   remoteId = 我在**主机视角**的槽（1、2…）—— 2 人局就是 1，和以前一样；
-                    //   本机自己的槽固定 0（本机 players[0] 永远是真人自己），
-                    //   本机列表里「主机代理」固定 1。
-                    // 以前把 remoteId 直接塞进 RemotePlayerId，2 人时碰巧等价，多人时会错。
                     byte participants = body.ReadByte();
                     uint room = body.ReadUInt32();
                     if (body.ReadUInt32() != _clientId) return;
@@ -186,13 +157,11 @@ namespace BoomerangFuOnline.Net
                         DropConnection();
                         return;
                     }
-                    _room = room;
                     uint epoch = body.ReadUInt32();
                     if (_links.TryGetValue(from, out var current) && current.Epoch > epoch) return;
                     uint revision = body.ReadUInt32();
-                    if (revision != _rosterVersion && !NetworkClock.Advance(ref _rosterVersion, revision)) return;
-                    _roomCharacters = body.ReadInt32() & AllCharacters;
-                    _participants = participants;
+                    if (!InstallRoster(revision, participants, remoteId, body.ReadInt32(), body)) return;
+                    _room = room;
                     if (current == null || current.Epoch != epoch)
                         _links[from] = new OrderedChannel(_clientId, epoch, _room);
                     // 大厅依靠握手恢复，对局内须等到有效快照才结束退避。
@@ -200,10 +169,9 @@ namespace BoomerangFuOnline.Net
                     if (!Connected) _sessionStartedAt = Time.realtimeSinceStartup;
                     if (!WorldReady || Singleton<GameManager>.Instance?.gameState != GameManager.GameState.Playing)
                         _reconnecting = false;
-                    SlotMap.MySlotInHostView = remoteId;
-                    SlotMap.SetPlayerCount(participants);
+
                     LocalPlayerId = 0;
-                    RemotePlayerId = 1;
+                    RemotePlayerId = LocalCount;
                     Plugin.Log.LogInfo(
                         $"[握手] 主机视角我是 P{remoteId + 1}（房间人数 {participants}），" +
                         $"本机槽 {LocalPlayerId}，主机代理槽 {RemotePlayerId}");
@@ -218,14 +186,21 @@ namespace BoomerangFuOnline.Net
                     if (body.ReadUInt32() != _room || body.ReadInt32() != PendingLevelPathStamp) return;
                     uint sender = body.ReadUInt32();
                     uint route = body.ReadUInt32();
-                    byte inSlot = 1;
+                    uint version = body.ReadUInt32();
+                    byte inSlot = body.ReadByte();
+                    if (version != _rosterVersion) return;
                     if (Role == NetRole.Host)
                     {
                         if (!ObserveRoute(sender, route, from)) return;
-                        if (!_peerSlotMap.TryGetValue(from, out inSlot) ||
+                        if (!BelongsTo(from, inSlot) ||
                             !_links.TryGetValue(from, out var link) || link.Id != sender) return;
                     }
-                    else if (!_links.ContainsKey(from)) return;
+                    else
+                    {
+                        if (!_links.ContainsKey(from) || inSlot >= _width[0]) return;
+                        // 房主玩家位于客机本地真人之后。
+                        inSlot += (byte)LocalCount;
+                    }
                     var frameIn = InputFrame.Read(body);
                     RemoteInput = frameIn;
                     InputSeq++;

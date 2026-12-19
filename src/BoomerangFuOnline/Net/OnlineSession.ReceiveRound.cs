@@ -66,20 +66,15 @@ namespace BoomerangFuOnline.Net
                     if (Role == NetRole.Host)
                     {
                         // 客机报自己那一队 → 落到来源端点对应的槽，再把整表广播回去。
+                        if (!ReadSeat(from, body, out byte tSlot)) return;
                         byte want = body.ReadByte();
-                        if (want > 2)
-                        {
-                            want = 0;
-                        }
-                        byte tSlot;
-                        if (_peerSlotMap.TryGetValue(from, out tSlot) && tSlot > 0 && tSlot < SlotMap.MaxSlots)
-                        {
-                            Teams[tSlot] = want;
-                            TeamSeq++;
-                            HasTeamTable = true;
-                            Plugin.Log.LogInfo("[组队] 槽 P" + (tSlot + 1) + " 选队 = " + TeamName(want) + "，广播队表");
-                            BroadcastTeams();
-                        }
+                        if (want > 2) return;
+                        Teams[tSlot] = want;
+                        TeamSeq++;
+                        HasTeamTable = true;
+                        Plugin.Log.LogInfo("[组队] 槽 P" + (tSlot + 1) + " 选队 = " + TeamName(want));
+                        Runtime.QuickMatch.ApplyTeamsToLobby(this);
+                        BroadcastTeams();
                         _lastRecvTime = Time.realtimeSinceStartup;
                         break;
                     }
@@ -208,10 +203,11 @@ namespace BoomerangFuOnline.Net
                         return;
                     }
                     // 2.25.21：这个投掷事件来自哪个主机视角槽（下面 ApplyPeerThrow 用它找代理）
-                    if (!_peerSlotMap.ContainsKey(from)) return;
+                    if (!ReadSeat(from, body, out byte throwSlot)) return;
                     _throws.Enqueue(new ThrowEvent
                     {
-                        Sender = _links[from].Id, From = new Vector2(body.ReadSingle(), body.ReadSingle()),
+                        Sender = _links[from].Id, Index = (byte)(throwSlot - _peerSlotMap[from]),
+                        From = new Vector2(body.ReadSingle(), body.ReadSingle()),
                         Dir = new Vector2(body.ReadSingle(), body.ReadSingle()),
                         Power = body.ReadSingle(), Id = body.ReadInt32()
                     });

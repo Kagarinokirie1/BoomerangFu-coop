@@ -24,6 +24,7 @@ namespace BoomerangFuOnline.Net
                     w.Write(CommonCharacters());
                     w.Write(_participants);
                     w.Write(_peerSlotMap[pair.Key]);
+                    w.Write(_width);
                     w.Write(pair.Key.Equals(newcomer));
                     w.Write(MatchMode);
                 });
@@ -38,17 +39,10 @@ namespace BoomerangFuOnline.Net
             uint version = data.ReadUInt32();
             int mask = data.ReadInt32();
             int count = data.ReadByte(), slot = data.ReadByte();
+            if (!InstallRoster(version, count, slot, mask, data)) return;
             bool enter = data.ReadBoolean();
             int mode = data.ReadInt32();
-            if (slot < 1 || slot >= count || count > SlotMap.MaxSlots) return;
-            if (version == _rosterVersion || NetworkClock.Advance(ref _rosterVersion, version))
-            {
-                _roomCharacters = mask & AllCharacters;
-                _participants = (byte)count;
-                SlotMap.MySlotInHostView = slot;
-                SlotMap.SetPlayerCount(count);
-            }
-            // 新客机只对齐消息轮次，不触发上一关的加载。
+            if (mode == -2) return;
             if (round > PendingLevelPathStamp)
             {
                 PendingLevelPathStamp = round;
@@ -62,13 +56,29 @@ namespace BoomerangFuOnline.Net
         }
         private void PublishRoster(bool compact)
         {
-            int count = 1;
-            foreach (byte slot in _peerSlotMap.Values) count = Mathf.Max(count, slot + 1);
+            int count = LocalCount;
+            foreach (byte slot in _peerSlotMap.Values) count = Mathf.Max(count, slot + _width[slot]);
             if (!compact && WorldReady) count = Mathf.Max(count, _participants);
             _participants = (byte)count;
-            SlotMap.SetPlayerCount(count);
+            SlotMap.Configure(count, 0, LocalCount);
+            HasRemoteLobby = _peerLobbyChars.TryGetValue((byte)LocalCount, out int firstChar);
+            RemoteLobbyChar = firstChar;
             ++_rosterVersion;
-            foreach (var ep in _peerSlotMap.Keys) SendWelcome(ep);
+            foreach (var ep in _peerSlotMap.Keys)
+            {
+                SendWelcome(ep);
+                var packet = NetProtocol.Build(PacketType.SettingsRoster, w =>
+                {
+                    w.Write(_rosterVersion);
+                    w.Write(CommonCharacters());
+                    w.Write(_participants);
+                    w.Write(_peerSlotMap[ep]);
+                    w.Write(_width);
+                    w.Write(false);
+                    w.Write(-2); // 仅安装名单，不能触发设置页或改变回合
+                });
+                _peer.Send(ep, _links[ep].Enqueue(packet, PendingLevelPathStamp, Time.realtimeSinceStartup));
+            }
         }
 
         private void SendWelcome(IPEndPoint ep)
@@ -85,6 +95,7 @@ namespace BoomerangFuOnline.Net
                 w.Write(link.Epoch);
                 w.Write(_rosterVersion);
                 w.Write(CommonCharacters());
+                w.Write(_width);
             }));
         }
         private uint _connectionSerial;

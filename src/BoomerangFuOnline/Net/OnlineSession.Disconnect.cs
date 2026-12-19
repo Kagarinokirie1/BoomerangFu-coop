@@ -106,7 +106,7 @@ namespace BoomerangFuOnline.Net
                         fslot + 1, gap, PeerSilenceSeconds));
                     if (OnPeerFrozen != null)
                     {
-                        OnPeerFrozen(fslot);
+                        for (int i = 0; i < _width[fslot]; i++) OnPeerFrozen((byte)(fslot + i));
                     }
                 }
             }
@@ -133,7 +133,7 @@ namespace BoomerangFuOnline.Net
                 var ep = dead[i];
                 if (_peerSlotMap.ContainsKey(ep))
                 {
-                    RemovePeer(ep, "静默 " + PeerSilenceSeconds.ToString("F0") + " 秒");
+                    RemovePeer(ep, "静默 " + PeerSilenceSeconds.ToString("F0") + " 秒", allowReconnect: true);
                 }
                 else
                 {
@@ -151,7 +151,7 @@ namespace BoomerangFuOnline.Net
         ///      所以 SlotMap.PlayerCount / 编号 / Mirror 全都不用改，客机那边不会错位；
         ///   3. 只有下一局开始时才把槽位压紧（见 CompactPeerSlots）。
         /// </summary>
-        private void RemovePeer(IPEndPoint ep, string why, bool reuse = false)
+        private void RemovePeer(IPEndPoint ep, string why, bool reuse = false, bool allowReconnect = false)
         {
             if (Role != NetRole.Host || ep == null)
             {
@@ -159,6 +159,7 @@ namespace BoomerangFuOnline.Net
             }
             byte slot;
             bool known = _peerSlotMap.TryGetValue(ep, out slot);
+            int size = known ? _width[slot] : 0;
             _peerLastRecv.Remove(ep);
             if (!known && (_remote == null || !_remote.Equals(ep)))
             {
@@ -167,17 +168,24 @@ namespace BoomerangFuOnline.Net
             if (known)
             {
                 if (!reuse) Steam?.Forget(ep);
-                ForgetSlot(slot);
-                if (_links.TryGetValue(ep, out var link)) _prepared.Remove(link.Id);
+                if (_links.TryGetValue(ep, out var link))
+                {
+                    _prepared.Remove(link.Id);
+                    if (!allowReconnect) _departed.Add(link.Id);
+                }
+                _width[slot] = 0;
+                for (byte i = slot; i < slot + size; i++)
+                {
+                    ForgetSlot(i);
+                    _peerNames.Remove(i);
+                    _peerLobbyChars.Remove(i);
+                }
                 _links.Remove(ep);
                 _peerSuspectLogged.Remove(ep);
                 _discReceived.Remove(ep);
                 _peerFrozen.Remove(ep);
                 _peerSlotMap.Remove(ep);
-                _peerNames.Remove(slot);
-                _peerLobbyChars.Remove(slot);
-                _peerInputs.Remove(slot);
-                _peerInputSeqs.Remove(slot);
+
                 Plugin.Log.LogWarning(
                     "[掉线清理] 槽 P" + (slot + 1) + " 的端点 " + ep + " 掉线（" + why + "）" +
                     " → 本局该槽交回 AI，其他客机不受影响；在线客机 " + _peerSlotMap.Count + " 个");
@@ -200,7 +208,16 @@ namespace BoomerangFuOnline.Net
             {
                 try
                 {
-                    OnPeerLost?.Invoke(slot);
+                    for (int i = 0; i < size; i++) OnPeerLost?.Invoke((byte)(slot + i));
+                    if (!reuse)
+                    {
+                        if (InMatchSettings?.Invoke() == true)
+                        {
+                            CompactPeerSlots();
+                            SyncSettingsRoster(null);
+                        }
+                        else PublishRoster(false);
+                    }
                 }
                 catch (System.Exception ex)
                 {
@@ -210,13 +227,13 @@ namespace BoomerangFuOnline.Net
         }
 
         /// <summary>
-        /// 主机：把还活着的客机槽位压紧成 1..N，并给每个人补发一次 Welcome。
-        /// **只在一局开始前调用**（中途重排会让客机的槽号与快照里的 id 对不上）。
+        /// 房主保留本机所有席位，将在线客机按整组压紧，向每端补发名单。
+        /// 只在设置页或开局前压紧，避免更改局中玩家编号。
         /// 客机收到 Welcome 会自己更新「我是几号 + 房间几人」，所以不用新协议。
         /// </summary>
         public void CompactPeerSlots()
         {
-            if (Role != NetRole.Host || _peerSlotMap.Count == 0)
+            if (Role != NetRole.Host)
             {
                 return;
             }
@@ -228,7 +245,9 @@ namespace BoomerangFuOnline.Net
             order.AddRange(_extraRemotes);
 
             var remap = new System.Collections.Generic.Dictionary<byte, byte>();
-            byte next = 1;
+            byte next = (byte)LocalCount;
+            var widths = (byte[])_width.Clone();
+            Array.Clear(_width, LocalCount, _width.Length - LocalCount);
             foreach (var ep in order)
             {
                 byte old;
@@ -237,11 +256,10 @@ namespace BoomerangFuOnline.Net
                     continue;
                 }
                 if (old != next)
-                {
-                    remap[old] = next;
-                }
+                    for (byte i = 0; i < widths[old]; i++) remap[(byte)(old + i)] = (byte)(next + i);
                 _peerSlotMap[ep] = next;
-                next++;
+                _width[next] = widths[old];
+                next += widths[old];
             }
             // 与名字和角色一起迁移原槽队伍，避免空槽保留上任玩家的选择。
             if (HasTeamTable)
@@ -313,9 +331,7 @@ namespace BoomerangFuOnline.Net
         internal void DropConnection()
         {
             SetConnected(false);
-            if (Steam != null) StopInternal();
-            _remote = null;
-            LatestSnapshot = null;
+            StopInternal();
         }
 
         public void Dispose() => StopInternal();

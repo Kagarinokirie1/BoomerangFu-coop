@@ -41,8 +41,10 @@ namespace BoomerangFuOnline.Net
         {
             _room = (uint)(Guid.NewGuid().GetHashCode() & 0x7fffffff) | 1u;
             Role = NetRole.Host;
+            _width[0] = (byte)LocalCount;
+            SlotMap.Configure(LocalCount, 0, LocalCount);
             LocalPlayerId = 0;
-            RemotePlayerId = 1;
+            RemotePlayerId = LocalCount;
             LocalName = localName ?? string.Empty;
             _remote = null;
             Connected = false;
@@ -120,8 +122,12 @@ namespace BoomerangFuOnline.Net
             LatestSnapshot = null;
             // 2.25.12：断开就把房间人数复位成 2 人局，
             // 否则下一局没客机时 QuickMatch 还会按上一次的人数建出幽灵槽。
-            SlotMap.MySlotInHostView = 0;
-            SlotMap.SetPlayerCount(2);
+            SlotMap.Configure(2, 0, 1);
+            SeatsRejected = false;
+            _departed.Clear();
+            Array.Clear(_width, 0, _width.Length);
+            FirstSlot = 0;
+            HasRemoteLobby = false;
             _peerLobbyChars.Clear();
             _peerNames.Clear();
 
@@ -155,31 +161,34 @@ namespace BoomerangFuOnline.Net
             PeerScoreCount = 0;
         }
 
-        private InputFrame _inHist1;
-        private InputFrame _inHist2;
-        private ushort _inSeq;
-        private int _inHistCount;
-
-        public void SendInput(InputFrame frame)
+        private sealed class InputStream
         {
-            if (Role == NetRole.None || !Connected || _remote == null)
-            {
-                return;
-            }
-            // 输入包在房间、回合与路由序号之后携带主帧和最多两帧历史输入。
-            ushort seq = ++_inSeq;
-            if (Role == NetRole.Client) Walk.Add(seq, frame, Time.realtimeSinceStartup);
-            InputFrame h1 = _inHist1;
-            InputFrame h2 = _inHist2;
+            internal InputFrame Last, Previous;
+            internal ushort Sequence;
+            internal int Count;
+            internal readonly WalkHistory Walk = new WalkHistory();
+        }
+        private readonly InputStream[] _streams = Array.ConvertAll(new byte[SlotMap.MaxSlots], _ => new InputStream());
+        internal WalkHistory WalkFor(int local) => _streams[local].Walk;
+
+        public void SendInput(InputFrame frame, int local = 0)
+        {
+            if (!Connected || _remote == null || !IsLocal(local)) return;
+            var input = _streams[local];
+            ushort seq = ++input.Sequence;
+            if (Role == NetRole.Client) input.Walk.Add(seq, frame, Time.realtimeSinceStartup);
+            InputFrame h1 = input.Last;
+            InputFrame h2 = input.Previous;
             ushort s1 = (ushort)(seq - 1);
             ushort s2 = (ushort)(seq - 2);
-            int have = _inHistCount;
+            int have = input.Count;
 
             SendAll(NetProtocol.Build(PacketType.Input, w =>
             {
                 w.Write(_room);
                 w.Write(PendingLevelPathStamp);
                 WriteRoute(w);
+                WriteSeat(w, local);
                 frame.Write(w);
                 w.Write(seq);
                 if (have >= 1)
@@ -196,11 +205,11 @@ namespace BoomerangFuOnline.Net
             PacketsSent++;
 
             InputSent?.Invoke(seq);
-            _inHist2 = _inHist1;
-            _inHist1 = frame;
-            if (_inHistCount < 2)
+            input.Previous = input.Last;
+            input.Last = frame;
+            if (input.Count < 2)
             {
-                _inHistCount++;
+                input.Count++;
             }
         }
 

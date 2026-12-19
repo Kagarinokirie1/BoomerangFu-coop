@@ -201,7 +201,9 @@ namespace BoomerangFuOnline.Net
         // v26 开赛设置追加自由局胜利条件、通用规则、道具频率、边缘保护和决胜时间。
         // v27 握手追加两套地图包的可选状态。中途加入不兼容时按会话号回复。
         // v28 同步角色可选集合、入房限制、结算前分数与拼刀事件。
-        public const byte Version = 28;
+        // v29 握手申请整组席位，名单附每端人数，玩家消息携带名单版本及主机槽。
+        // v30 整场胜利通知携带主机实际展示的每人前三项结算标签。
+        public const byte Version = 30;
         public const int DefaultPort = 27111;
         public const float ClientTimeoutSeconds = 25f;
         public const float HostTimeoutSeconds = 25f;

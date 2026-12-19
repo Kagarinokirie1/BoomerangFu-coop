@@ -18,9 +18,12 @@ namespace BoomerangFuOnline.Runtime
     internal static partial class QuickMatch
     {
         /// <summary>本机选的角色。面板改这里，客机靠它上报给主机。</summary>
-        public static CharacterType MyChar = CharacterType.Carrot;
+        internal static readonly CharacterType[] Characters = {
+            CharacterType.Carrot, CharacterType.Sushi, CharacterType.Carrot,
+            CharacterType.Sushi, CharacterType.Carrot, CharacterType.Sushi };
+        public static CharacterType MyChar => Characters[0];
 
-        /// <summary>把两个槽写成「已就绪 + 指定角色」，然后进比赛设置界面。</summary>
+        /// <summary>补入或离开时在当前设置页重建全部就绪席位。</summary>
         internal static void RefreshSettingsRoster()
         {
             var ui = Singleton<UIManager>.Instance;
@@ -93,64 +96,35 @@ namespace BoomerangFuOnline.Runtime
                 want = lobby.uiPlayers.Length;
             }
 
-            // 槽 0：本机真人
-            var a = lobby.uiPlayers[0];
-            if (!refresh) a.gameObject.SetActive(true);
-            if (refresh && a.character != null) mine = AllowedCharacter(lobby, a.character) ?? mine;
-            a.playerType = PlayerType.Human;
-            a.character = mine;
-            a.readyState = UILobbyPlayer.ReadyState.Ready;
-
-            // 槽 1..want-1：远端。标 Bot 是为了让 CreatePlayer 走 PlayerAI 分支，
-            // 进局后会被 RemoteInputSource 接管，实际由网络输入驱动。
-            // 角色：槽 1 沿用原来那个（对端上报的角色）；更后面的槽先在这个房间里挑一个不重复的，
-            // 真正的角色由主机 MatchConfig 下发的阵容表统一覆盖两端。
-            var usedChars = new System.Collections.Generic.List<CharacterType> { mine.characterType };
-            for (int i = 1; i < want; i++)
+            LocalDevices.Refresh(session, true);
+            var usedChars = new System.Collections.Generic.List<CharacterType>();
+            foreach (var slot in lobby.uiPlayers)
             {
-                var slot = lobby.uiPlayers[i];
-                if (slot == null)
-                {
-                    Plugin.Log.LogWarning($"[快速开局] 槽 {i} 是空对象，跳过");
-                    continue;
-                }
+                if (!slot || slot.playerID < 0 || slot.playerID >= want) continue;
+                int i = slot.playerID;
+                int host = SlotMap.Unmirror(i);
+                bool human = session.IsLocal(i);
                 Character c = null;
-                var plugin = Plugin.Instance;
-                int reported;
-                if (plugin != null && plugin.Session != null
-                    && plugin.Session.Role == NetRole.Host
-                    && plugin.Session.TryGetPeerLobbyChar(i, out reported))
-                {
+                if (human) c = FindChar(lobby, Characters[i]);
+                else if (session.Role == NetRole.Host && session.TryGetPeerLobbyChar(host, out var reported))
                     c = FindChar(lobby, (CharacterType)session.ChooseCharacter(reported));
-                    if (c != null)
-                    {
-                        Plugin.Log.LogInfo($"[快速开局] 槽{i} 采用该客机上报的角色 {c.characterType}");
-                    }
-                }
-                if (c == null)
-                {
-                    c = refresh && slot.readyState == UILobbyPlayer.ReadyState.Ready && slot.character != null
-                        ? slot.character : i == 1 ? peer : PickSpareChar(lobby, usedChars);
-                }
-                if (c == null)
-                {
-                    c = peer;
-                }
+                else if (session.Role == NetRole.Client && session.HasLobbyState && host < session.LobbySlotCount &&
+                    session.LobbySlots[host].PlayerType != 0)
+                    c = FindChar(lobby, (CharacterType)session.ChooseCharacter(session.LobbySlots[host].CharType));
+                if (!c) c = i == session.LocalCount ? peer : PickSpareChar(lobby, usedChars);
                 c = AllowedCharacter(lobby, c) ?? peer;
                 usedChars.Add(c.characterType);
                 if (!refresh) slot.gameObject.SetActive(true);
-                slot.playerType = PlayerType.Bot;
+                slot.playerType = human ? PlayerType.Human : PlayerType.Bot;
+                if (human) LocalDevices.Prepare(slot);
                 slot.character = c;
                 slot.readyState = UILobbyPlayer.ReadyState.Ready;
-                Plugin.Log.LogInfo($"[快速开局] 槽{i} = Bot + {c.characterType}（代表远端）");
+                Plugin.Log.LogInfo($"[快速开局] P{host + 1} 本地={i} 类型={slot.playerType} 角色={c.characterType}");
             }
-
-            // 槽 want..：必须清干净。
-            // 否则上一局留下的 Ready 槽会被 StartMatch 再 CreatePlayer 一个人 —— 场上多出幽灵。
-            for (int i = want; i < lobby.uiPlayers.Length; i++)
+            for (int i = 0; i < lobby.uiPlayers.Length; i++)
             {
                 var slot = lobby.uiPlayers[i];
-                if (slot == null)
+                if (slot == null || slot.playerID < want)
                 {
                     continue;
                 }
@@ -164,7 +138,7 @@ namespace BoomerangFuOnline.Runtime
             }
 
             Plugin.Log.LogInfo(
-                $"[快速开局] 建槽 {want} 个（1 真人 + {want - 1} 远端），SlotMap.PlayerCount={SlotMap.PlayerCount}，" +
+                $"[快速开局] 建槽 {want} 个（{session.LocalCount} 真人 + {want - session.LocalCount} 远端），SlotMap.PlayerCount={SlotMap.PlayerCount}，" +
                 $"槽0={mine.characterType}，进比赛设置");
             Patches.SlotDiag.DumpLobby("Prepare写完槽位", lobby);
 
@@ -184,8 +158,8 @@ namespace BoomerangFuOnline.Runtime
                 // 2.25.12：跟槽位一致（原来是写死 1/1）。
                 // 这个值会影响 matchScoreGoal、道具刷新间隔、出生点数量等一堆原版逻辑，
                 // 必须等于真实人数，否则三端时规则还是按 2 人在算。
-                sm.numPlayers = 1;
-                sm.numBots = want - 1;
+                sm.numPlayers = session.LocalCount;
+                sm.numBots = want - session.LocalCount;
                 Plugin.Log.LogInfo($"[快速开局] SettingsManager.numPlayers={sm.numPlayers} numBots={sm.numBots}");
             }
 
@@ -274,7 +248,7 @@ namespace BoomerangFuOnline.Runtime
                     continue;
                 }
                 // 本端槽位 ↔ 主机视角槽位：主机就是它自己，客机走 Unmirror。
-                int hostSlot = session.Role == NetRole.Host ? i : SlotMap.Unmirror(i);
+                int hostSlot = SlotMap.Unmirror(p.playerID);
                 byte want = (hostSlot >= 0 && hostSlot < SlotMap.MaxSlots)
                     ? session.Teams[hostSlot] : (byte)0;
                 if (p.team == want)

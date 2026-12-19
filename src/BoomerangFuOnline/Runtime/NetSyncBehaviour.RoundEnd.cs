@@ -125,52 +125,11 @@ namespace BoomerangFuOnline.Runtime
             Plugin.Log.LogInfo(
                 $"[回合结束] 收到主机结算通知，客机跟着进结算（局状态={gm.gameState} 本地站立={standing}）");
 
-            // 结算界面那个死亡回放读的是 Camera3D 上 Recorder 的帧缓冲。
-            // 客机这边一直没回放，先量一下到底缺哪一环：开关没开、组件不在、还是帧是空的。
-            try
-            {
-                var smD = Singleton<SettingsManager>.Instance;
-                bool rrD = smD != null && smD.GameOptions != null && smD.GameOptions.recordReplays;
-                var camD = Singleton<Camera3D>.Instance;
-                // Recorder 不在 mod 引用的程序集里，用反射按名字找，别新增引用
-                System.Type recType = null;
-                foreach (var asmD in System.AppDomain.CurrentDomain.GetAssemblies())
-                {
-                    recType = asmD.GetType("Recorder", false);
-                    if (recType != null)
-                    {
-                        break;
-                    }
-                }
-                UnityEngine.Component recD = null;
-                if (camD != null && recType != null)
-                {
-                    recD = camD.GetComponent(recType);
-                }
-                int framesD = -1;
-                if (recD != null)
-                {
-                    var fld = recType.GetField("m_Frames");
-                    var list = fld != null ? fld.GetValue(recD) as System.Collections.ICollection : null;
-                    framesD = list != null ? list.Count : -1;
-                }
-                string recText = recD != null ? "有" : (recType == null ? "类型都没找到" : "组件不在 Camera3D 上");
-                Plugin.Log.LogInfo(
-                    $"[回放诊断] 客机 recordReplays={rrD} Recorder={recText} " +
-                    $"帧数={framesD} 可存GIF={gm.canPlatformSaveGifs}");
-            }
-            catch (System.Exception exD)
-            {
-                Plugin.Log.LogWarning("[回放诊断] 读取失败：" + exD.Message);
-            }
-
-            // 原生流程里，回合结束前 1.3 秒会先 PauseRecording()，把 Recorder 的帧定格。
-            // 客机走的是"直接调 EndRound"，这一步被跳过了 —— 录制还在滚，
-            // 结算界面 PlayReplay 读到 m_Frames 可能就是空的（实测时好时坏）。
+            // 直接通过游戏的 GIFRecorder 读取 Moments.Recorder，保留本回合的最后一段画面。
             try
             {
                 gm.PauseRecording();
-                Plugin.Log.LogInfo("[回放诊断] 已先暂停录制（让结算的回放素材定格）");
+                Plugin.Log.LogInfo($"[回放诊断] 客机暂停录制，缓存帧数={gm.gifRecorder?.recorder?.m_Frames?.Count ?? 0}");
             }
             catch (System.Exception exP)
             {

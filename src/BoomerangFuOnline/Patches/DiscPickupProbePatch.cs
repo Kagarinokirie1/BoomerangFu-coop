@@ -60,7 +60,7 @@ namespace BoomerangFuOnline.Patches
                     for (int i = 0; i < gm.players.Count; i++)
                     {
                         var p = gm.players[i];
-                        if (p != null && p.playerID == plugin.Session.LocalPlayerId)
+                        if (p != null && plugin.Session.IsLocal(p.playerID))
                         {
                             localInfo = $"本地镖数={(p.thrownDiscs != null ? p.thrownDiscs.Count : -1)} " +
                                         $"手里={p.HasDiscs} retrieve={p.retrieveCharge:F2} " +
@@ -90,10 +90,10 @@ namespace BoomerangFuOnline.Patches
 
                 if (!Suppress
                     && plugin.Session.Role == NetRole.Client
-                    && owner == plugin.Session.LocalPlayerId
+                    && plugin.Session.IsLocal(owner)
                     && nearOwner)
                 {
-                    plugin.Session.SendDiscRecycled(pos.x, pos.y);
+                    plugin.Session.SendDiscRecycled(pos.x, pos.y, owner);
 
                     // ★ 2.9.38：这里所有"手动补镖"全部撤销，回到 2.9.27 的行为。
                     //

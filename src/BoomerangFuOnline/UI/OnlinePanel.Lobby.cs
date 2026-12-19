@@ -15,8 +15,8 @@ namespace BoomerangFuOnline.UI
             // 这一块就是"一个大厅"：两边显示同一份名单。
             // 主机从 LobbySelf 拿到客机的角色，客机从 LobbyState 拿到主机的角色。
             bool isHost = Session != null && Session.Role == NetRole.Host;
-            bool connected = Session != null && Session.Connected;
 
+            // 房主按原版设置显示选队入口，客机跟随房主广播的模式。
             bool teamMode = false;
             try
             {
@@ -40,93 +40,15 @@ namespace BoomerangFuOnline.UI
                 var gmTm = Singleton<GameManager>.Instance;
                 var curTm = uiTm != null ? uiTm.GetCurrentMenu() : null;
                 bool inMatchUi = (curTm != null && curTm.MenuID == UIMenuBase.MenuType.MatchSettings)
-                    || (gmTm != null && gmTm.gameState != GameManager.GameState.Menu);
+                    && gmTm != null && gmTm.gameState == GameManager.GameState.Menu;
                 if (!inMatchUi)
                 {
                     teamMode = false;
                 }
             }
 
-            GUILayout.Label("—— 大厅槽位（P1~P6）——");
-            int mySlot = -1;
-            if (Session != null)
-            {
-                if (Session.Role == NetRole.Host)
-                {
-                    mySlot = 0;
-                }
-                else if (Session.Role == NetRole.Client && Session.Connected)
-                {
-                    mySlot = PlayerLabels.SlotOf(Session.LocalPlayerId);
-                }
-            }
-            if (mySlot < 0)
-            {
-                var c0 = GUI.color;
-                GUI.color = new Color(0.62f, 0.62f, 0.66f, 1f);
-                GUILayout.Label(Session != null && Session.Role == NetRole.Client
-                    ? "未加入房间（点「加入主机」后这里显示编号与名单）"
-                    : "未开房（点「作为主机开房」后这里显示名单）");
-                GUI.color = c0;
-            }
-            else
-            {
-                bool haveList = Session != null && Session.HasLobbyState && Session.LobbySlotCount > 0;
-                for (int slot = 0; slot < 6; slot++)
-                {
-                    string label = "P" + (slot + 1);
-                    string who = null;
-                    if (haveList && slot < Session.LobbySlotCount
-                        && Session.LobbySlots[slot].PlayerType != 0
-                        && Session.LobbySlots[slot].CharType != 0)
-                    {
-                        var s = Session.LobbySlots[slot];
-                        string name = CharacterNames.Get((CharacterType)s.CharType);
-                        who = slot == mySlot ? $"你（{name}）" : name;
-                    }
-                    else if (slot == mySlot)
-                    {
-                        // 名单还没到（自己刚开房 / 第一帧）时，自己那行也不能空着
-                        who = $"你（{CharacterNames.Get(QuickMatch.MyChar)}）";
-                    }
-
-                    var prevColor = GUI.color;
-                    if (who == null)
-                    {
-                        who = "空";
-                        GUI.color = new Color(0.62f, 0.62f, 0.66f, 1f);
-                    }
-                    // ★ 2.25.47：组队模式在名单后面带上队伍（主机视角队表）。
-                    string teamTag = "";
-                    if (teamMode && who != null && who != "空" && Session != null)
-                    {
-                        teamTag = "（" + OnlineSession.TeamName(Session.Teams[slot]) + "）";
-                    }
-                    GUILayout.Label($"{label}：{who}{teamTag}");
-                    GUI.color = prevColor;
-                }
-            }
-
-            // 进了比赛设置（或已经开局）之后就不许再换角色。
-            //
-            // 实测：主机点完「开始（两边同时进比赛设置）」再点「换我的角色」，
-            // 角色只改了本地设定，阵容却已经按旧角色下发过了 ——
-            // 结果是同一个槽两边长得不一样（主机视角客机是茄子、客机视角自己是牛油果）。
-            // 这个入口直接锁掉，比事后重建玩家角色安全得多。
-            bool canChangeChar = CanChangeCharacter();
-            var prevEnabled = GUI.enabled;
-            GUI.enabled = prevEnabled && canChangeChar;
-            string current = CharacterNames.Get(QuickMatch.MyChar);
-            CharacterPickerStyles.EnsureBuilt();
-            if (GUILayout.Button(canChangeChar ? $"更换我的角色    ·    {current}" : $"当前角色    ·    {current}（已锁定）",
-                CharacterPickerStyles.Cell, GUILayout.ExpandWidth(true), GUILayout.Height(30)))
-            {
-                OpenCharacterPicker();
-            }
-            GUI.enabled = prevEnabled;
-
+            DrawSeats(teamMode);
             GUILayout.Space(4);
-
             if (isHost)
             {
                 DrawSharedMaps();
@@ -161,21 +83,14 @@ namespace BoomerangFuOnline.UI
             if (teamMode && Session != null && Session.Connected)
             {
                 GUILayout.Space(6);
-                int myHostSlot = Session.Role == NetRole.Host ? 0 : SlotMap.MySlotInHostView;
-                byte myTeam = (myHostSlot >= 0 && myHostSlot < SlotMap.MaxSlots)
-                    ? Session.Teams[myHostSlot] : (byte)0;
-                GUILayout.Label("—— 组队：选自己的队伍（当前：" + OnlineSession.TeamName(myTeam) + "）——");
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button("红队", GUILayout.Height(26)))
+                for (int i = 0; i < Session.LocalCount; i++)
                 {
-                    PickTeam(1);
+                    GUILayout.BeginHorizontal();
+                    GUILayout.Label($"本机 {i + 1}   P{Session.FirstSlot + i + 1}", GUILayout.Width(104));
+                    if (GUILayout.Button("红队", GUILayout.Height(26))) PickTeam(1, i);
+                    if (GUILayout.Button("蓝队", GUILayout.Height(26))) PickTeam(2, i);
+                    GUILayout.EndHorizontal();
                 }
-                if (GUILayout.Button("蓝队", GUILayout.Height(26)))
-                {
-                    PickTeam(2);
-                }
-                GUILayout.EndHorizontal();
-
                 if (Session.Role == NetRole.Host)
                 {
                     bool ready = CanStartTeamMatch();
@@ -289,7 +204,7 @@ namespace BoomerangFuOnline.UI
         }
 
         /// <summary>2.25.47：选自己的队。主机直接改表并广播；客机上报给主机（由主机统一下发）。</summary>
-        private void PickTeam(byte team)
+        private void PickTeam(byte team, int local)
         {
             if (Session == null)
             {
@@ -297,11 +212,11 @@ namespace BoomerangFuOnline.UI
             }
             if (Session.Role == NetRole.Host)
             {
-                Session.SetHostTeam(team);
+                Session.SetHostTeam(team, local);
             }
             else
             {
-                Session.SendMyTeam(team);
+                Session.SendMyTeam(team, local);
             }
             _status = "已选 " + OnlineSession.TeamName(team);
         }

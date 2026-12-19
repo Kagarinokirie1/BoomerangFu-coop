@@ -5,7 +5,7 @@ namespace BoomerangFuOnline.Runtime
 {
     internal static partial class QuickMatch
     {
-        private static Character FindChar(UIMenuLobby lobby, CharacterType t)
+        internal static Character FindChar(UIMenuLobby lobby, CharacterType t)
         {
             // ① 网格命中（原生路径，第一把走的就是这条，行为完全不变）
             if (lobby.characterGridCells != null)

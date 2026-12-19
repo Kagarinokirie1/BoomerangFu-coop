@@ -5,11 +5,11 @@ namespace BoomerangFuOnline.Patches
     [HarmonyPatch(typeof(RewiredController), "Update")]
     internal static class ScenarioInputPatch
     {
-        private static RewiredController _sampled;
+        private static readonly System.Collections.Generic.HashSet<RewiredController> _sampled = new System.Collections.Generic.HashSet<RewiredController>();
         private static int _frame = -1;
 
         internal static bool Sampled(RewiredController controller) =>
-            _frame == UnityEngine.Time.frameCount && ReferenceEquals(controller, _sampled);
+            _frame == UnityEngine.Time.frameCount && _sampled.Contains(controller);
 
         private static bool Prefix(RewiredController __instance, out bool __state)
         {
@@ -22,9 +22,10 @@ namespace BoomerangFuOnline.Patches
             if (!__state) return;
             var s = Plugin.Instance?.Session;
             if (s != null && s.Connected && s.Role == Net.NetRole.Client &&
-                ___playerInput && ___playerInput.player && ___playerInput.player.playerID == s.LocalPlayerId)
+                ___playerInput && ___playerInput.player && s.IsLocal(___playerInput.player.playerID))
             {
-                _sampled = __instance;
+                if (_frame != UnityEngine.Time.frameCount) _sampled.Clear();
+                _sampled.Add(__instance);
                 _frame = UnityEngine.Time.frameCount;
             }
             Runtime.ScenarioCheck.Inject(___playerInput);

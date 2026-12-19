@@ -55,7 +55,7 @@ namespace BoomerangFuOnline.Runtime
             try
             {
                 _matchEndForcedAt = Time.realtimeSinceStartup;
-                ui.PushMenu(menu);
+                PushClientVictory(ui, menu);
                 Plugin.Log.LogInfo("[整场结束] 兜底：客机自己把获胜页推上来");
             }
             catch (System.Exception ex)
@@ -148,7 +148,7 @@ namespace BoomerangFuOnline.Runtime
             Plugin.Log.LogInfo($"[模式选择] 主机当前模式={QuickMatch.ModeName(mode)} → 下发");
         }
 
-        private void ClearSelfVelocityWhenIdle()
+        private void ClearSelfVelocityWhenIdle(int id)
         {
             if (Session == null || Session.Role != NetRole.Client || !Session.Connected)
             {
@@ -161,7 +161,7 @@ namespace BoomerangFuOnline.Runtime
                 {
                     return;
                 }
-                var self = FindPlayer(gm, Session.LocalPlayerId);
+                var self = FindPlayer(gm, id);
                 if (self == null || self.actorState != Actor.ActorState.Alive)
                 {
                     return;

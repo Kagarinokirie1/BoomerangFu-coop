@@ -35,12 +35,14 @@ namespace BoomerangFuOnline.UI
 
             GUILayout.Space(6);
             GUILayout.Label("状态：" + _status);
+            if (Session.SeatsRejected) GUILayout.Label("房间席位不足，本机所有玩家均未加入。");
             if (Session.CharacterJoinRejected)
                 GUILayout.Label("房间没有共同可选角色或本场含未解锁角色，请等房主返回大厅。");
             if (Session.MapJoinRejected)
                 GUILayout.Label("本场包含你未解锁的地图，请等房主返回大厅后再加入。");
             GUILayout.Label("版本：" + PluginInfo.Version + "（双方必须一致）");
 
+            if (idle) DrawSeats(false);
             DrawConnection();
             GUILayout.BeginHorizontal();
             if (!idle && GUILayout.Button("断开", GUILayout.Height(28)))
@@ -56,7 +58,7 @@ namespace BoomerangFuOnline.UI
             }
             GUILayout.EndHorizontal();
 
-            if (idle) DrawLobbyButtons();
+
 
 
 

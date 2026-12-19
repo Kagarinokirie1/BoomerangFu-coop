@@ -11,6 +11,10 @@ namespace BoomerangFuOnline.Runtime
         private static int _surveyFrom = 1;
         internal static int SkirmishSeed { get; private set; }
         private static readonly string Mode = ReadMode();
+        internal static bool SeatRematch => Patches.SilentTestPatch.Enabled && Mode == "seatrematch";
+        internal static bool SeatTeam => Patches.SilentTestPatch.Enabled && Mode == "seatteam";
+        internal static bool GoldVisual => Patches.SilentTestPatch.Enabled && Mode == "goldvisual";
+        internal static bool Seats => GoldVisual || SeatTeam || SeatRematch || Patches.SilentTestPatch.Enabled && Mode == "seats";
         internal static bool Active => Mode != "";
         internal static bool Clash => Patches.SilentTestPatch.Enabled && Mode == "clash";
         internal static bool Keys => Mode == "keys";
@@ -24,7 +28,7 @@ namespace BoomerangFuOnline.Runtime
         private static bool Homing => Mode == "homing" || Mode == "homingoff";
         internal static bool UnlockQuit => Mode == "unlockquit";
         internal static readonly string AwardTest = Patches.SilentTestPatch.Enabled && Mode.StartsWith("award") ? Mode : "";
-        internal static bool Rematch => Mode == "rematch" || UnlockQuit || AwardTest != "";
+        internal static bool Rematch => SeatRematch || Mode == "rematch" || UnlockQuit || AwardTest != "";
         internal static bool Late => Mode == "late";
         internal static bool GoldPaths => Mode == "goldpaths";
         internal static bool GoldLoss => Mode == "goldloss" || GoldPaths;
@@ -51,7 +55,7 @@ namespace BoomerangFuOnline.Runtime
         {
             if (Mode == "" || input == null || input.player == null) return;
             var s = Plugin.Instance?.Session;
-            if (s == null || !s.Connected || input.player.playerID != s.LocalPlayerId) return;
+            if (s == null || !s.Connected || !s.IsLocal(input.player.playerID)) return;
             var gm = Singleton<GameManager>.Instance;
             if (gm == null || gm.gameState != GameManager.GameState.Playing &&
                 gm.gameState != GameManager.GameState.TransitionIn) return;
@@ -60,6 +64,8 @@ namespace BoomerangFuOnline.Runtime
             input.inputThrow = input.inputThrowHeld = input.inputWave = false;
             input.inputDash = input.inputAttack = false;
             if (_start == 0) return;
+            if (GoldVisual) return;
+            if (Seats) { SeatScenario.Inject(input, Time.realtimeSinceStartup - _start); return; }
             if (Keys) { KeyScenario.Inject(s, input, Time.realtimeSinceStartup - _start); return; }
             if (Mode == "walk") { WalkScenario.Inject(s, input, Time.realtimeSinceStartup - _start); return; }
             if (Homing) { HomingScenario.Inject(input, Time.realtimeSinceStartup - _start); return; }
@@ -147,10 +153,10 @@ namespace BoomerangFuOnline.Runtime
         internal static void SelectMode(OnlineSession s)
         {
             if (Mode == "" || s.Role != NetRole.Host) return;
-            byte mode = Team ? QuickMatch.ModeTeamUp : Golden || Water || GoldLoss ? QuickMatch.ModeGoldenDisc : Mode == "hide" || HidePlay ? QuickMatch.ModeHideAndSeek : QuickMatch.ModeDeathMatch;
+            byte mode = Team || SeatTeam ? QuickMatch.ModeTeamUp : GoldVisual || Golden || Water || GoldLoss ? QuickMatch.ModeGoldenDisc : Mode == "hide" || HidePlay ? QuickMatch.ModeHideAndSeek : QuickMatch.ModeDeathMatch;
             var settings = Singleton<UIManager>.Instance.GetMenu(UIMenuBase.MenuType.MatchSettings) as UIMenuMatchSettings;
             QuickMatch.ApplyMode(settings, mode);
-            if (Golden || Water || GoldLoss)
+            if (GoldVisual || Golden || Water || GoldLoss)
             {
                 var sm = Singleton<SettingsManager>.Instance;
                 sm.MatchSettings.victoryConditionGoldenBoomerang = VictoryCondition.Survival;
@@ -180,7 +186,8 @@ namespace BoomerangFuOnline.Runtime
                 return;
             }
             string name = Water ? "LevelCityCanals" : Clash || Rules || Rematch || Late || Golden || GoldLoss || Team ? "LevelCrate" : TestRoller ? "LevelRollerSweep" : Mode == "floor" ? "LevelFalling" : Mode == "teleport" || Mode == "edge" || Mode == "frag" || Combat || Mode == "recall" || Mode == "skills" || Mode == "combo" || Mode == "replicas" || Mode == "dual" || Mode == "guard" || Mode == "elements" ? "LevelCrate" : "LevelCityManholeCircle";
-            if (Homing) name = "LevelCrate";
+            if (Homing || Seats) name = "LevelCrate";
+            if (GoldVisual) name = "LevelRooms";
             if (Mode == "walk" || Keys) name = "LevelMiniIsland";
             var asset = lm.levelAssets.Find(a => a != null && a.path.EndsWith("/" + name + ".unity"));
             if (asset == null) { Plugin.Log.LogError("[场景演练] 缺少地图 " + name); return; }
@@ -202,11 +209,12 @@ namespace BoomerangFuOnline.Runtime
             if (Clash && gm) ClashScenario.Menu(s, gm);
             if (Rematch && gm) RematchScenario.Menu(s, gm);
             if (Team && gm) TeamScenario.Menu(s, gm);
+            if (SeatTeam) SeatScenario.PickTeams(s);
             if (HidePlay && gm) HideScenario.Menu(s, gm);
             if (Golden && gm) GoldenScenario.Menu(s, gm);
             if (Survey) MapSurvey.Menu(s, gm);
             if (TestVoyage) VoyageScenario.Menu(s, gm);
-            if (gm == null || gm.gameState != GameManager.GameState.Playing || gm.players.Count != 3)
+            if (gm == null || gm.gameState != GameManager.GameState.Playing || gm.players.Count != (Seats ? SlotMap.PlayerCount : 3))
             {
                 _step = 0;
                 _attacked = _dashed = false;
@@ -224,6 +232,14 @@ namespace BoomerangFuOnline.Runtime
                 Plugin.Log.LogInfo($"[场景演练] 开始={Mode} 模式={Singleton<SettingsManager>.Instance.matchType} 组队={Singleton<SettingsManager>.Instance.teamMatch} 胜利={Singleton<SettingsManager>.Instance.GetVictoryCondition} 剩余命数={gm.players[0].numLivesLeft} 井数={Singleton<LevelManager>.Instance.level.allManholes.Length}");
             }
             float t = Time.realtimeSinceStartup - _start;
+            if (SeatRematch || Golden) VictoryScenario.Render(gm);
+            if (GoldVisual) { DiscSync.ObserveGolden(gm, t); return; }
+            if (Seats)
+            {
+                SeatScenario.Tick(s, gm, t);
+                if (SeatRematch) RematchScenario.Tick(s, gm, t);
+                return;
+            }
             if (Clash) { ClashScenario.Tick(s, gm, t); return; }
             if (Keys) { KeyScenario.Tick(s, t); return; }
             if (Mode == "walk") { WalkScenario.Tick(s, gm, t); return; }

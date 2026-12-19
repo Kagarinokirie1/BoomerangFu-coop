@@ -14,7 +14,7 @@ namespace BoomerangFuOnline.Runtime
                 Time.realtimeSinceStartup - s.LastSnapshotAt > 0.15f ||
                 self.actorState != Actor.ActorState.Alive || self.IsDashing || self.isLunging ||
                 self.IsAiming || self.IsFrozen || self.IsAttacking || self.IsStunned || self.IsInManhole ||
-                self.retrieveCharge > 0 || Time.realtimeSinceStartup < _dashLeadUntil ||
+                self.retrieveCharge > 0 || Time.realtimeSinceStartup < _locals[self.playerID].DashUntil ||
                 Singleton<GameManager>.Instance.gameState != GameManager.GameState.Playing) return false;
             if (!TryGetLatestState(replay.Id, out var state) ||
                 state.ActorState != (byte)Actor.ActorState.Alive ||
@@ -28,7 +28,7 @@ namespace BoomerangFuOnline.Runtime
             var velocity = new Vector2(state.VX, state.VY);
             if (velocity.sqrMagnitude > 400f || !self.canWalk || self.isSpawningIn ||
                 (state.Flags & (4 | 16)) != 0) return true;
-            var move = s.Walk.Integrate(state.InputAck, Time.realtimeSinceStartup, InputInterval);
+            var move = s.WalkFor(self.playerID).Integrate(state.InputAck, Time.realtimeSinceStartup, InputInterval);
             if (((PowerupType)state.Powerup).HasPowerup(PowerupType.ReverseInputs)) move = -move;
             var lead = Vector2.ClampMagnitude(move * Mathf.Clamp(velocity.magnitude, 4f, 9f), 0.45f);
             if (lead.sqrMagnitude > 0.0001f)

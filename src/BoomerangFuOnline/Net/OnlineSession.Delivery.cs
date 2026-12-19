@@ -9,7 +9,7 @@ namespace BoomerangFuOnline.Net
     public sealed partial class OnlineSession
     {
         private readonly Dictionary<IPEndPoint, OrderedChannel> _links = new Dictionary<IPEndPoint, OrderedChannel>();
-        internal readonly WalkHistory Walk = new WalkHistory();
+
         private uint _room;
         private uint _discTick;
         private readonly Dictionary<IPEndPoint,uint> _discReceived = new Dictionary<IPEndPoint,uint>();
@@ -98,7 +98,7 @@ namespace BoomerangFuOnline.Net
                         if (Role == NetRole.Client && WorldReady) ReadClash(data);
                         return;
                     case PacketType.ClientTeleport:
-                        if (Role == NetRole.Host && WorldReady && _peerSlotMap.TryGetValue(from, out var slot))
+                        if (Role == NetRole.Host && WorldReady && ReadSeat(from, data, out var slot))
                             ReceiveTeleport(slot, data);
                         return;
                     case PacketType.FloorFall:
@@ -139,7 +139,7 @@ namespace BoomerangFuOnline.Net
                         break;
                     default: return;
                 }
-                HandlePacket(from, inner, data);
+                HandlePacket(from, inner, data, ordered: true);
             }))
             {
                 _peer.Send(from, NetProtocol.Build(PacketType.Ack, w => { w.Write(_room); w.Write(link.Id); w.Write(link.Epoch); w.Write(seq); }));
@@ -197,8 +197,11 @@ namespace BoomerangFuOnline.Net
             _peerInputConsumed.Clear();
             _peerInputs.Clear();
             _peerInputSeqs.Clear();
-            _inHistCount = 0;
-            Walk.Reset();
+            foreach (var input in _streams)
+            {
+                input.Count = 0;
+                input.Walk.Reset();
+            }
             HasSpawnBase = false;
             Runtime.DiscSync.ResetRound();
             LatestSnapshot = null;
@@ -266,10 +269,18 @@ namespace BoomerangFuOnline.Net
             RemapKeys(_lastRecycleEvent, remap);
             foreach (var id in new List<uint>(_clientSlots.Keys))
                 if (remap.TryGetValue(_clientSlots[id], out var slot)) _clientSlots[id] = slot;
+            if (remap.Count > 0)
+            {
+                Array.Clear(PeerHasPosBySlot, 0, PeerHasPosBySlot.Length);
+                Array.Clear(HandsBySlot, 0, HandsBySlot.Length);
+                Array.Clear(DiscHands, 0, DiscHands.Length);
+                MatchChars.Clear();
+                HasLobbyState = false;
+            }
             var acks = (int[])_throwAck.Clone();
             Array.Clear(_throwAck, 0, _throwAck.Length);
             foreach (var pair in _peerSlotMap)
-                _throwAck[pair.Value] = acks[pair.Value];
+                for (int i = pair.Value; i < pair.Value + _width[pair.Value]; i++) _throwAck[i] = acks[i];
             foreach (var pair in remap) _throwAck[pair.Value] = acks[pair.Key];
             Array.Clear(_handsLastSent, 0, _handsLastSent.Length);
         }
@@ -277,6 +288,7 @@ namespace BoomerangFuOnline.Net
         private struct ThrowEvent
         {
             internal uint Sender;
+            internal byte Index;
             internal Vector2 From, Dir;
             internal float Power;
             internal int Id;
@@ -288,7 +300,8 @@ namespace BoomerangFuOnline.Net
             {
                 var evt = _throws.Dequeue();
                 if (!_clientSlots.TryGetValue(evt.Sender, out var slot)) continue;
-                ThrowFromSlot = slot;
+                if (evt.Index >= _width[slot]) continue;
+                ThrowFromSlot = slot + evt.Index;
                 ThrowFrom = evt.From;
                 ThrowDir = evt.Dir;
                 ThrowAimPower = evt.Power;

@@ -218,7 +218,7 @@ namespace BoomerangFuOnline.Runtime
             ClearShieldFlash();
             _attacks.Clear();
             _lastAttackSeq.Clear();
-            _dispatch = default;
+            ResetLocals();
             _lastSnapshotSeq = -1;
             _lastClientPosSeq = -1;
             _errSum = 0f;
@@ -305,12 +305,12 @@ namespace BoomerangFuOnline.Runtime
                 _powerShowRetryType.Clear();
                 _proxySnapIgnoreUntil.Clear();
                 _reviveHoldUntil.Clear();
-                _selfSnapIgnoreUntil = _dashLeadUntil = 0f;
+
                 Patches.ClientProxyDisguiseGuard.HostDisguise.Clear();
                 TunnelSync.Reset();
                 _lastSnapshotSeq = -1;
-                _dispatch = default;
-                _attackLatch = _dashLatch = _throwLatch = false;
+                ResetLocals();
+
             }
             Patches.HideLayoutPatch.Tick(Session);
             WorldSync.Tick(Session);
@@ -326,7 +326,7 @@ namespace BoomerangFuOnline.Runtime
             CheckDeaths();
             if (ApplyMatchQuit()) return;
             ApplyRoundEnd();
-            ApplySelfShield();
+            for (int id = 0; id < Session.LocalCount; id++) ApplySelfShield(id);
             HostAutoBalanceShield();
             EnsureMatchEndMenu();
             EnsureUnlockedMenuUsable();
@@ -352,7 +352,7 @@ namespace BoomerangFuOnline.Runtime
                 ApplyScores();
                 ApplySeekerIndex();
                 SeekerPfxWatch();
-                ClearSelfVelocityWhenIdle();
+                for (int id = 0; id < Session.LocalCount; id++) ClearSelfVelocityWhenIdle(id);
                 DisguiseDiagTick();
                 HideSeekLevelDiagTick();
                 DumpSceneSpritesOnce();

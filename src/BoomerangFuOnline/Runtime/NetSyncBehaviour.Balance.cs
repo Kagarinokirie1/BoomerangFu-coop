@@ -47,7 +47,7 @@ namespace BoomerangFuOnline.Runtime
                 {
                     return;
                 }
-                var proxy = FindPlayer(gm0, SlotMap.Mirror(Session.LocalPlayerId));
+                var proxy = FindPlayer(gm0, Session.RemotePlayerId);
                 if (proxy == null)
                 {
                     return;
@@ -120,9 +120,9 @@ namespace BoomerangFuOnline.Runtime
             catch { }
         }
 
-        private static bool _localRetrievePose;
 
-        private void ApplyLocalRetrievePose()
+
+        private void ApplyLocalRetrievePose(int id)
         {
             try
             {
@@ -135,7 +135,7 @@ namespace BoomerangFuOnline.Runtime
                 {
                     return;
                 }
-                var local = FindPlayer(gm, Session.LocalPlayerId);
+                var local = FindPlayer(gm, id);
                 if (local == null || local.character == null)
                 {
                     return;
@@ -152,12 +152,12 @@ namespace BoomerangFuOnline.Runtime
                         local.aimTimer = 0f;
                         local.aimPower = 0f;
                     }
-                    _localRetrievePose = true;
+                    _locals[id].Retrieving = true;
                 }
-                else if (_localRetrievePose)
+                else if (_locals[id].Retrieving)
                 {
                     local.character.anim.SetBool("IsRetrieving", false);
-                    _localRetrievePose = false;
+                    _locals[id].Retrieving = false;
                 }
             }
             catch { }
@@ -175,13 +175,13 @@ namespace BoomerangFuOnline.Runtime
             }
 
             // 原版动作已处理完，本帧发出输入和结果，避免快照提前确认尚未读取的按键。
-            SendLocalInputOnce();
+            for (int id = 0; id < Session.LocalCount; id++) SendLocalInputOnce(id);
             if (Session.Role == NetRole.Host) SendSnapshotIfDue();
 
             // ★ 2.16.5：客机本机的「召回姿势」—— 原版遥控/召回时人是站着不动、举手姿势，
             // 而我们的客机本机 retrieveCharge 恒为 0（本地没有镖），原版那套表现不会自己出。
             // 放在 LateUpdate 里写，才能压过 Player.Update 里每帧的 SetBool(IsRetrieving,false)。
-            ApplyLocalRetrievePose();
+            for (int id = 0; id < Session.LocalCount; id++) ApplyLocalRetrievePose(id);
 
             bool afterSync = ScenarioCheck.Late || ScenarioCheck.Water || ScenarioCheck.GoldLoss || ScenarioCheck.Golden || ScenarioCheck.Team || ScenarioCheck.HidePlay;
             if (!afterSync || Session.Role == NetRole.Host) ScenarioCheck.Tick(Session);
@@ -198,7 +198,7 @@ namespace BoomerangFuOnline.Runtime
             ApplyRemoteInterpolated();
 
             // 自己也要向主机权威位置收敛（放在最后，覆盖本帧的本地积分结果）
-            ConvergeSelfToAuthority();
+            for (int id = 0; id < Session.LocalCount; id++) ConvergeSelfToAuthority(id);
             ApplyGoldenState();
             ApplyReviveProgress();
             ApplyHidePhase();
@@ -239,7 +239,7 @@ namespace BoomerangFuOnline.Runtime
         // ───────────────────────── 快照回放（客机） ─────────────────────────
 
         /// <summary>复活摆位之后，这段时间内不要再用回放缓冲覆盖自己的位置。</summary>
-        private float _selfSnapIgnoreUntil;
+
 
         /// <summary>
         /// 代理的复活豁免：playerID → 豁免截止时间。

@@ -41,7 +41,7 @@ namespace BoomerangFuOnline.Patches
             // ★ 2.25.23：客机上只有「本机真人」可以本地发镖，
             // 其余每一格都是影子（主机 + 其它客机）。
             // 以前写的是 != RemotePlayerId（恒 1），本地槽 2 的代理于是漏网，会自己补镖。
-            if (__instance.playerID == plugin.Session.LocalPlayerId)
+            if (plugin.Session.IsLocal(__instance.playerID))
             {
                 return true;
             }

@@ -7,6 +7,11 @@ namespace BoomerangFuOnline.Runtime
 {
     internal static partial class DiscSync
     {
+        // 取原版实际开关。投掷后停下的金镖不一定带生成光圈。
+        private static int GoldenSpawnFlag(Disc d) =>
+            d.IsGoldenDisc && d.goldenDiscSpawnPFX && d.goldenDiscSpawnPFX.activeInHierarchy
+                ? OnlineSession.DiscState.GoldenSpawn : 0;
+
         private static void SendOwnDiscs(OnlineSession session)
         {
             var gm = Singleton<GameManager>.Instance;
@@ -60,7 +65,7 @@ namespace BoomerangFuOnline.Runtime
                 Visible = 1,
                 Flags = (ushort)(
                     (d.isMiniDisc ? 1 : 0) |
-                    (d.IsGoldenDisc ? 2 : 0) |
+                    (d.IsGoldenDisc ? 2 : 0) | GoldenSpawnFlag(d) |
                     ((d.movement == Projectile.Movement.Free ||
                       d.movement == Projectile.Movement.Dropped) ? 4 : 0) |
                     (IsDrilling(d) ? 8 : 0) |
@@ -116,7 +121,7 @@ namespace BoomerangFuOnline.Runtime
                 // bit3=正在钻（drillingPFX） bit4=受控飞行（controlledBoundaryPFX）
                 Flags = (ushort)(
                     (d.isMiniDisc ? 1 : 0) |
-                    (d.IsGoldenDisc ? 2 : 0) |
+                    (d.IsGoldenDisc ? 2 : 0) | GoldenSpawnFlag(d) |
                     ((d.movement == Projectile.Movement.Free ||
                       d.movement == Projectile.Movement.Dropped) ? 4 : 0) |
                     (IsDrilling(d) ? 8 : 0) |

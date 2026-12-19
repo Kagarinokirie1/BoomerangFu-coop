@@ -29,11 +29,11 @@ namespace BoomerangFuOnline.Patches
             {
                 return;
             }
-            if (__instance.playerID != plugin.Session.LocalPlayerId)
+            if (!plugin.Session.IsLocal(__instance.playerID))
             {
                 return;   // 只管本机；代理那颗是主机在模拟
             }
-            DiscSync.LocalThrowCount++;   // 和主机的确认数对齐用（见 ApplyHandsAuthority）
+            DiscSync.LocalThrowCount[__instance.playerID]++;   // 和主机的确认数对齐用（见 ApplyHandsAuthority）
 
             var list = __instance.thrownDiscs;
             Disc disc = __state ? __instance.thrownGoldenDisc :

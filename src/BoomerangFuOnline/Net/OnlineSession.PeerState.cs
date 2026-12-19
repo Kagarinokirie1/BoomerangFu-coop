@@ -28,6 +28,7 @@ namespace BoomerangFuOnline.Net
         /// </summary>
         public struct DiscState
         {
+            public const ushort GoldenSpawn = 1 << 9;
             /// <summary>★ v8：主机分配的稳定编号。客机的影子按它建表，不再靠"列表下标"猜。</summary>
             public ushort NetId;
             public byte OwnerId;
@@ -41,7 +42,7 @@ namespace BoomerangFuOnline.Net
             public byte Visible;
             /// <summary>★ v8：Projectile.Movement（0=Throwing 1=Returning 2=Free 3=Dropped 4=Squished 5=Controlled）。</summary>
             public byte Movement;
-            /// <summary>bit0 = 迷你镖，bit1 = 金镖，bit2 = 静止，bit3 = 钻，bit4 = 受控，bit5=燃烧，bit6=结冰，bit7=召回（v8 扩到 16 位备用）。</summary>
+            /// <summary>bit0 = 迷你镖，bit1 = 金镖，bit2 = 静止，bit3 = 钻，bit4 = 受控，bit5=燃烧，bit6=结冰，bit7=召回，bit8=爆炸引信，bit9=金镖生成光圈。</summary>
             public ushort Flags;
             /// <summary>镖的实测染色（主机上 Disc.projectileColor）。</summary>
             public Color Color;
@@ -431,7 +432,9 @@ namespace BoomerangFuOnline.Net
         public event Action OnStartMatchSignal;
         public event Action<int, int, byte, byte> OnPlayerDied;
         public event Action<string> OnLevelPathChanged;
-        /// <summary>主机赢了整场（参数是主机视角的赢家槽位）。</summary>
-        public event Action<int> OnMatchEnd;
+        internal const int AwardsPerSlot = 3;
+        internal const int AwardBytes = SlotMap.MaxSlots * AwardsPerSlot;
+        /// <summary>主机胜者行及按主机槽排列的结算标签。</summary>
+        public event Action<int, byte[]> OnMatchEnd;
     }
 }

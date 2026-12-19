@@ -28,16 +28,16 @@ namespace BoomerangFuOnline.Runtime
             if (state == Actor.ActorState.Falling)
             {
                 // 本体已经反向冲刺脱险时，旧下坠帧不能第二次启动动画。主机拒绝时仍由死亡消息收尾。
-                if (player.playerID == Session.LocalPlayerId && player.IsDashing &&
+                if (Session.IsLocal(player.playerID) && player.IsDashing &&
                     player.actorState == Actor.ActorState.Alive) return true;
-                if (player.playerID == Session.LocalPlayerId && Time.realtimeSinceStartup < _selfSnapIgnoreUntil ||
+                if (Session.IsLocal(player.playerID) && Time.realtimeSinceStartup < _locals[player.playerID].IgnoreUntil ||
                     _proxySnapIgnoreUntil.TryGetValue(player.playerID, out var until) && Time.realtimeSinceStartup < until)
                     return true;
                 pos.z = player.transform.position.z;
                 // 本人从延迟行走切到实时下坠时通常落后两格。分两三帧追上，先到达判定点再
                 // 启动下坠，避免旧位置还在岸上导致原版当帧自动救回。大偏差仍立刻纠正。
                 float gap = Vector2.Distance(player.transform.position, pos);
-                bool approaching = player.playerID == Session.LocalPlayerId &&
+                bool approaching = Session.IsLocal(player.playerID) &&
                     player.actorState == Actor.ActorState.Alive && gap > 1.1f && gap <= 4f;
                 if (approaching) pos = Vector3.MoveTowards(player.transform.position, pos, 1.1f);
                 player.transform.position = pos;

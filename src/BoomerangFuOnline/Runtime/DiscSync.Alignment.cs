@@ -7,7 +7,7 @@ namespace BoomerangFuOnline.Runtime
 {
     internal static partial class DiscSync
     {
-        private static void AlignOwnDiscs(OnlineSession session)
+        private static void AlignOwnDiscs(OnlineSession session, int id)
         {
             // 2.7.0 的 A/B 实验结论：把这里短路之后箭头照样两边都看不到 →
             // 「4.2 瞄准箭头」与 2.6.5 的纠偏无关，纠偏本身保留（4.8 靠它）。
@@ -15,7 +15,7 @@ namespace BoomerangFuOnline.Runtime
             {
                 return;
             }
-            var local = FindPlayer(session.LocalPlayerId);
+            var local = FindPlayer(id);
             if (local == null || local.thrownDiscs == null)
             {
                 return;
@@ -33,7 +33,7 @@ namespace BoomerangFuOnline.Runtime
                 // ★ 2.25.21：st.OwnerId 是**主机视角**槽，RemotePlayerId 是**本端**槽，
                 // 2 人时两者都是 1 所以碰巧相等；三开时 P3 自己的镖会对不上，
                 // 于是"自己的镖"永远找不到宿主，纠偏失效。
-                int myHostSlot = session.Role == NetRole.Host ? 0 : SlotMap.MySlotInHostView;
+                int myHostSlot = SlotMap.Unmirror(id);
                 if (st.OwnerId != myHostSlot || (st.Visible & 1) == 0)
                 {
                     continue;
@@ -197,7 +197,7 @@ namespace BoomerangFuOnline.Runtime
         internal static void ResetRound()
         {
             _lastSeq = -1;
-            LocalThrowCount = 0;
+            System.Array.Clear(LocalThrowCount, 0, LocalThrowCount.Length);
             _sendTimer = 0;
         }
 
@@ -205,7 +205,7 @@ namespace BoomerangFuOnline.Runtime
         internal static int ProxyRespawnCount;
 
         /// <summary>客机自己扔过多少次（用来和主机确认数对齐，见 ApplyHandsAuthority）。</summary>
-        internal static int LocalThrowCount;
+        internal static readonly int[] LocalThrowCount = new int[SlotMap.MaxSlots];
 
         /// <summary>v8.2：代理的手上镖数由主机权威维护（RemoteInputSource 不再按客机上报覆盖）。</summary>
         internal static bool HostOwnsHands = true;

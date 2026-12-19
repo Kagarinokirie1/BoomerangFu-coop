@@ -19,7 +19,7 @@ namespace BoomerangFuOnline.Patches
     {
         private const float MinInterval = 0.35f;
 
-        private static float _lastAt;
+        private static readonly float[] _lastAt = new float[SlotMap.MaxSlots];
         private static int _diag;
 
         private static bool Prefix(Player __instance)
@@ -33,21 +33,21 @@ namespace BoomerangFuOnline.Patches
             {
                 return true;
             }
-            if (__instance.playerID != plugin.Session.LocalPlayerId)
+            if (!plugin.Session.IsLocal(__instance.playerID))
             {
                 return true;
             }
             float now = Time.realtimeSinceStartup;
-            if (now - _lastAt < MinInterval)
+            if (now - _lastAt[__instance.playerID] < MinInterval)
             {
                 if (_diag++ < 10)
                 {
                     Plugin.Log.LogInfo(
-                        "[投掷闸门] 距上次投掷 " + ((now - _lastAt) * 1000f).ToString("F0") + "ms 太近，这一下不算");
+                        "[投掷闸门] 距上次投掷 " + ((now - _lastAt[__instance.playerID]) * 1000f).ToString("F0") + "ms 太近，这一下不算");
                 }
                 return false;
             }
-            _lastAt = now;
+            _lastAt[__instance.playerID] = now;
             return true;
         }
     }

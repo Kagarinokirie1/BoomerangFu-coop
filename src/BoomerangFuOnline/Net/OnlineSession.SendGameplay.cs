@@ -17,6 +17,7 @@ namespace BoomerangFuOnline.Net
             }
             QueueReliable(NetProtocol.Build(PacketType.PlayerDied, w =>
             {
+                w.Write(_rosterVersion);
                 w.Write(playerId);
                 w.Write((byte)deathType);
                 w.Write(killer);
@@ -26,7 +27,7 @@ namespace BoomerangFuOnline.Net
         }
 
         /// <summary>客户端把自己的真实位置报告给主机（位置由本人说了算，手感才好）。</summary>
-        public void SendClientPos(Vector2 pos)
+        public void SendClientPos(Vector2 pos, int local = 0)
         {
             if (Role != NetRole.Client || !Connected || _remote == null)
             {
@@ -35,27 +36,29 @@ namespace BoomerangFuOnline.Net
             // 2.25.23（v12）：**包首带来源槽**。
             // 以前没有槽号，主机只能靠"来源端点等于 _remote"认人 —— 第二个、第三个客机
             // 的位置包全被当成不认识而丢弃（(1990) 那条判断）。
-            byte mySlotV12 = (byte)SlotMap.MySlotInHostView;
+
             SendAll(NetProtocol.Build(PacketType.ClientPos, w =>
             {
-                w.Write(mySlotV12);
+                WriteSeat(w, local);
                 w.Write(pos.x);
                 w.Write(pos.y);
             }));
             PacketsSent++;
         }
 
-        /// <summary>主机下发本局阵容（每个玩家的角色类型），客机照单还原。</summary>
-        public void SendMatchEnd(int winnerSlot, byte hideWinners = 0)
+        /// <summary>胜者与每个玩家的三项标签作为同一条可靠通知送达。</summary>
+        public void SendMatchEnd(int winnerSlot, byte hideWinners, byte[] awards)
         {
             if (Role != NetRole.Host || !Connected)
             {
                 return;
             }
+            if (awards == null || awards.Length != AwardBytes) throw new ArgumentException(nameof(awards));
             var packet = NetProtocol.Build(PacketType.MatchEnd, w =>
             {
                 w.Write((byte)winnerSlot);
                 w.Write(hideWinners);
+                w.Write(awards);
             });
             QueueReliable(packet);
             Plugin.Log.LogInfo($"[整场结束] 通知客机赢家槽={winnerSlot}");
@@ -84,7 +87,7 @@ namespace BoomerangFuOnline.Net
 
         /// <summary>主机下发出生点基准。</summary>
         /// <summary>客机 → 主机：我扔了一颗镖，请在你那边生成一颗真的。</summary>
-        private int _throwEventSeq;
+        private readonly int[] _throwEventSeq = new int[SlotMap.MaxSlots];
 
         /// <summary>对局设置的发送计数。客机按它判断"这是新的一局设置"，而不是只认第一次。</summary>
         private int _matchSettingsSeq;
@@ -92,15 +95,16 @@ namespace BoomerangFuOnline.Net
         /// <summary>关卡序列的发送计数（连发三次用同一个序号）。</summary>
         private int _levelListSeq;
 
-        public void SendDiscThrow(Vector2 from, Vector2 dir, float aimPower)
+        public void SendDiscThrow(Vector2 from, Vector2 dir, float aimPower, int local = 0)
         {
             if (Role != NetRole.Client || !Connected || _remote == null)
             {
                 return;
             }
-            var eventId = ++_throwEventSeq;
+            var eventId = ++_throwEventSeq[local];
             var packet = NetProtocol.Build(PacketType.DiscThrow, w =>
             {
+                WriteSeat(w, local);
                 w.Write(from.x);
                 w.Write(from.y);
                 w.Write(dir.x);
@@ -174,18 +178,18 @@ namespace BoomerangFuOnline.Net
         }
 
         /// <summary>客机：这颗镖我收回来了，主机那边就近的那颗也回收掉（2.9.14）。</summary>
-        public void SendDiscRecycled(float x, float y)
+        public void SendDiscRecycled(float x, float y, int local = 0)
         {
             if (Role != NetRole.Client || !Connected || _remote == null)
             {
                 return;
             }
             // 2.25.23（v12）：带上来源槽，主机才知道该去哪个代理的镖里找。
-            byte recycSlot = (byte)SlotMap.MySlotInHostView;
+
             int evtId = ++_recycleEventSeq;
             var packet = NetProtocol.Build(PacketType.DiscRecycled, w =>
             {
-                w.Write(recycSlot);
+                WriteSeat(w, local);
                 w.Write(x);
                 w.Write(y);
                 w.Write(evtId);   // 2.25.85：重发要去重，否则主机把第二颗镖也回收了

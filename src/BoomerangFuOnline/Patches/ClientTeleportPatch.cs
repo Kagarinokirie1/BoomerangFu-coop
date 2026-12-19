@@ -7,18 +7,27 @@ namespace BoomerangFuOnline.Patches
     [HarmonyPatch(typeof(Player), "Dash")]
     internal static class ClientTeleportPatch
     {
-        internal static float TrackUntil, TrackNextAt, SuppressDashUntil, FireBlockUntil;
-        internal static Vector2 FireBlockCenter;
-        private static float _lastTeleportAt;
+        internal static float TrackUntil, TrackNextAt;
+        internal static readonly float[] FireBlockUntil = new float[SlotMap.MaxSlots];
+        internal static readonly Vector2[] FireBlockCenter = new Vector2[SlotMap.MaxSlots];
+        internal static bool BlocksFire(Vector2 pos)
+        {
+            for (int i = 0; i < FireBlockUntil.Length; i++)
+                if (Time.realtimeSinceStartup < FireBlockUntil[i] && Vector2.Distance(pos, FireBlockCenter[i]) < 10f)
+                    return true;
+            return false;
+        }
+        internal static readonly float[] SuppressDashUntil = new float[SlotMap.MaxSlots];
+        private static readonly float[] Last = new float[SlotMap.MaxSlots];
 
         // 只消费本机这次按键。收到主机确认前不改位置、灭火、生成分身或累计瞬移次数。
         private static bool Prefix(Player __instance, ref bool __result)
         {
             var s = Plugin.Instance?.Session;
             if (s?.Role != NetRole.Client || !s.Connected || !s.WorldReady || __instance == null ||
-                __instance.playerID != s.LocalPlayerId ||
+                !s.IsLocal(__instance.playerID) ||
                 !__instance.activePowerup.HasPowerup(PowerupType.TeleportDisc)) return true;
-            if (Time.realtimeSinceStartup - _lastTeleportAt < 0.15f)
+            if (Time.realtimeSinceStartup - Last[__instance.playerID] < 0.15f)
             {
                 __result = true;
                 return false;
@@ -30,20 +39,20 @@ namespace BoomerangFuOnline.Patches
             for (int i = 0; i < s.PeerDiscCount; i++)
             {
                 var st = s.PeerDiscs[i];
-                if (st.NetId == 0 || (st.Visible & 1) == 0 || st.OwnerId != SlotMap.MySlotInHostView ||
+                if (st.NetId == 0 || (st.Visible & 1) == 0 || st.OwnerId != SlotMap.Unmirror(__instance.playerID) ||
                     (st.Flags & excluded) != 0 || __instance.IsPositionOverHazard(new Vector2(st.X, st.Y))) continue;
                 if (Random.Range(0, ++count) == 0) id = st.NetId;
             }
-            if (id == 0 || !s.SendClientTeleport(id)) return true;
-            _lastTeleportAt = Time.realtimeSinceStartup;
-            SuppressDashUntil = _lastTeleportAt + 0.3f;
+            if (id == 0 || !s.SendClientTeleport(id, __instance.playerID)) return true;
+            Last[__instance.playerID] = Time.realtimeSinceStartup;
+            SuppressDashUntil[__instance.playerID] = Last[__instance.playerID] + 0.3f;
             var input = __instance.playerInput;
             if (input != null && input.inputThrowHeld)
             {
                 input.inputThrowIsBlocked = true;
                 input.inputThrowHeld = false;
             }
-            Plugin.Log.LogInfo($"[瞬移请求] 槽={SlotMap.MySlotInHostView} 镖={id}");
+            Plugin.Log.LogInfo($"[瞬移请求] 槽={SlotMap.Unmirror(__instance.playerID)} 镖={id}");
             __result = true;
             return false;
         }

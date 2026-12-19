@@ -36,13 +36,14 @@ namespace BoomerangFuOnline.Net
         /// <summary>
         /// 2.25.47：主机：把自己这一队写进表里并广播（主机槽固定 0）。
         /// </summary>
-        public void SetHostTeam(byte team)
+        public void SetHostTeam(byte team, int local = 0)
         {
             if (Role != NetRole.Host)
             {
                 return;
             }
-            Teams[0] = team > 2 ? (byte)0 : team;
+            if (!IsLocal(local)) return;
+            Teams[local] = team > 2 ? (byte)0 : team;
             TeamSeq++;
             HasTeamTable = true;
             Plugin.Log.LogInfo("[组队] 主机选队 = " + TeamName(team) + "，广播队表");
@@ -51,7 +52,7 @@ namespace BoomerangFuOnline.Net
         }
 
         /// <summary>2.25.47：客机：把自己选的队报给主机（主机再统一下发整表）。</summary>
-        public void SendMyTeam(byte team)
+        public void SendMyTeam(byte team, int local = 0)
         {
             if (Role != NetRole.Client || !Connected || _remote == null)
             {
@@ -60,6 +61,7 @@ namespace BoomerangFuOnline.Net
             byte t = team > 2 ? (byte)0 : team;
             var packet = NetProtocol.Build(PacketType.TeamPick, w =>
             {
+                WriteSeat(w, local);
                 w.Write(t);
             });
             QueueReliable(packet);
@@ -195,7 +197,7 @@ namespace BoomerangFuOnline.Net
         }
 
         /// <summary>客机回报自己的大厅状态。</summary>
-        public void SendLobbySelf(int charType, bool ready)
+        public void SendLobbySelf(int charType, bool ready, int local = 0)
         {
             if (Role != NetRole.Client || !Connected || _remote == null)
             {
@@ -203,6 +205,7 @@ namespace BoomerangFuOnline.Net
             }
             var packet = NetProtocol.Build(PacketType.LobbySelf, w =>
             {
+                WriteSeat(w, local);
                 w.Write(ChooseCharacter(charType));
                 w.Write(ready);
                 w.Write(LocalCharacters);

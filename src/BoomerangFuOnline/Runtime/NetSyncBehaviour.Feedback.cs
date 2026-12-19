@@ -169,10 +169,10 @@ namespace BoomerangFuOnline.Runtime
         private int _appliedSetSeq;
         private int _transitionFix;
         private int _mapHashDump;
-        private InterpolatedTransform _selfInterp;
+
 
         /// <summary>客机侧：把主机判定的击退效果施加到自己的角色上。</summary>
-        private void ApplyPeerKnockback(SnapEntry entry)
+        private void ApplyPeerKnockback(SnapEntry entry, int id)
         {
             if (Session.Role != NetRole.Client)
             {
@@ -183,14 +183,14 @@ namespace BoomerangFuOnline.Runtime
             {
                 return;
             }
-            var self = FindPlayer(gm, Session.LocalPlayerId);
+            var self = FindPlayer(gm, id);
             if (self == null || self.actorState != Actor.ActorState.Alive)
             {
                 return;
             }
 
             // 快照里"代表我"的那一槽 = 主机视角的客机槽
-            int mySlotInPeerView = SlotMap.Unmirror(Session.LocalPlayerId);
+            int mySlotInPeerView = SlotMap.Unmirror(id);
             for (int i = 0; i < entry.Count; i++)
             {
                 var st = entry.Players[i];
@@ -203,7 +203,7 @@ namespace BoomerangFuOnline.Runtime
                 // 窗口内每帧都对齐，窗口外只有速度够大才接管。
                 // 只在速度大的那一帧对齐是不够的：下一帧速度掉下去，
                 // 主机那边的纠正立刻又把代理拉回去了。
-                bool inWindow = Time.realtimeSinceStartup < _alignUntil;
+                bool inWindow = Time.realtimeSinceStartup < _locals[id].AlignUntil;
                 bool fastEnough = peerVel.magnitude >= KnockbackThreshold;
                 if (!inWindow && !fastEnough)
                 {
@@ -211,7 +211,7 @@ namespace BoomerangFuOnline.Runtime
                 }
                 if (fastEnough)
                 {
-                    _alignUntil = Time.realtimeSinceStartup + 0.5f;
+                    _locals[id].AlignUntil = Time.realtimeSinceStartup + 0.5f;
                     // 击退期间把收敛拉到 1.0（直接贴权威位置）。
                     // 平时 0.3 的收敛要 3 帧才到位，撞飞这种大幅位移在碰撞瞬间就对不上了 ——
                     // 你看到的"撞的距离不一样"就是这几帧的差。
@@ -253,7 +253,7 @@ namespace BoomerangFuOnline.Runtime
         private const float KnockbackThreshold = 1.2f;
 
         /// <summary>击退后持续对齐位置的截止时间。</summary>
-        private float _alignUntil;
+
         private float _convergeBoostUntil;
 
         /// <summary>按"当前时间 - 回放延迟"采样对端位置，在相邻两帧之间插值。</summary>

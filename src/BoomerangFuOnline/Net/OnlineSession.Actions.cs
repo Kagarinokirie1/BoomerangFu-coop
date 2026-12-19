@@ -7,11 +7,12 @@ namespace BoomerangFuOnline.Net
     public sealed partial class OnlineSession
     {
         // 引用最近的主机时间，不比较两台机器的本地时钟。长断流恢复后不补做陈旧动作。
-        internal bool SendClientTeleport(ushort id)
+        internal bool SendClientTeleport(ushort id, int local = 0)
         {
             if (Role != NetRole.Client || !Connected || !WorldReady || id == 0 || LatestSnapshot == null) return false;
             QueueReliable(NetProtocol.Build(PacketType.ClientTeleport, w =>
             {
+                WriteSeat(w, local);
                 w.Write(id);
                 w.Write(LatestSnapshot.SentTime);
             }));

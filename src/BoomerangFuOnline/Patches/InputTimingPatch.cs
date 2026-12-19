@@ -16,9 +16,9 @@ namespace BoomerangFuOnline.Patches
             var plugin = Plugin.Instance;
             var s = plugin?.Session;
             if (s?.Role != NetRole.Client || !s.Connected || !s.WorldReady || !plugin.Sync ||
-                !__instance.player || __instance.player.playerID != s.LocalPlayerId ||
+                !__instance.player || !s.IsLocal(__instance.player.playerID) ||
                 Singleton<GameManager>.Instance.gameState != GameManager.GameState.Playing) return;
-            plugin.Sync.SendLocalInputOnce();
+            plugin.Sync.SendLocalInputOnce(__instance.player.playerID);
         }
 
         [HarmonyPriority(Priority.First)]
@@ -27,7 +27,7 @@ namespace BoomerangFuOnline.Patches
             var plugin = Plugin.Instance;
             var s = plugin?.Session;
             if (s == null || !s.Connected || !__instance.player || !plugin.Sync) return;
-            if (__instance.player.playerID != s.LocalPlayerId)
+            if (!s.IsLocal(__instance.player.playerID))
             {
                 plugin.Sync.PrepareRemoteInput(__instance.player);
                 return;
@@ -41,7 +41,7 @@ namespace BoomerangFuOnline.Patches
             if (controller && controller.isActiveAndEnabled && !ScenarioInputPatch.Sampled(controller))
                 Sample.Invoke(controller, null);
             // 原版会在 Update 返回前清空松键。实物镖仍由可靠投掷事件生成。
-            if (__instance.inputThrow) plugin.Sync.CaptureRelease();
+            if (__instance.inputThrow) plugin.Sync.CaptureRelease(__instance.player.playerID);
         }
     }
 }

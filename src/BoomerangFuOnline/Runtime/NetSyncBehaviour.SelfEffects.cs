@@ -14,7 +14,7 @@ namespace BoomerangFuOnline.Runtime
         /// 在客机本机这边完全没有反映 —— 护盾图标一直亮着，下一颗镖打过来本地也不认，
         /// 看起来就是"护盾是个摆设"。这里把主机视角里"代表客机"那个槽的 bit6 抄过来。
         /// </summary>
-        private void ApplySelfShield()
+        private void ApplySelfShield(int id)
         {
             if (Session == null || Session.Role != NetRole.Client)
             {
@@ -25,12 +25,12 @@ namespace BoomerangFuOnline.Runtime
             {
                 return;
             }
-            var self = FindPlayer(gm, Session.LocalPlayerId);
+            var self = FindPlayer(gm, id);
             if (self == null)
             {
                 return;
             }
-            if (!SampleRemote(SlotMap.MySlotInHostView, Time.realtimeSinceStartup,
+            if (!SampleRemote(SlotMap.Unmirror(id), Time.realtimeSinceStartup,
                     out _, out _, out byte flags, out _, out _, out _, out byte ext, out _))
             {
                 return;

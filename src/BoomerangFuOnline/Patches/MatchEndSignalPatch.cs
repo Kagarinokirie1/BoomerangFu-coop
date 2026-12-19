@@ -22,7 +22,8 @@ namespace BoomerangFuOnline.Patches
             _sent = false;
         }
 
-        private static void Prefix(UIMenuBase __0)
+        // PushMenu 调用 Init 后，原版才完成统计、随机排序和优先标签前置。
+        private static void Postfix(UIMenuBase __0)
         {
             if (__0 == null || __0.MenuID != UIMenuBase.MenuType.MatchEnd)
             {
@@ -48,7 +49,7 @@ namespace BoomerangFuOnline.Patches
                     winner = gm.matchWinners[0];
                 }
                 Plugin.Log.LogInfo($"[整场结束] 主机弹出胜利界面，赢家槽={winner}");
-                plugin.Session.SendMatchEnd(winner, Runtime.NetSyncBehaviour.HideWinnerMask(gm));
+                plugin.Session.SendMatchEnd(winner, Runtime.NetSyncBehaviour.HideWinnerMask(gm), Runtime.VictoryAwards.Capture(gm));
             }
             catch (System.Exception ex)
             {

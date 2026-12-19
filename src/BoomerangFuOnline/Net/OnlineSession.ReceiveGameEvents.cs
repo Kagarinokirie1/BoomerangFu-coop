@@ -101,7 +101,7 @@ namespace BoomerangFuOnline.Net
 
             case PacketType.DiscRecycled:
             {
-                byte recycFromSlot = body.ReadByte();
+                if (!ReadSeat(from, body, out byte recycFromSlot)) return;
                 float rx = body.ReadSingle();
                 float ry = body.ReadSingle();
                 DiscRecycledSlot = recycFromSlot;

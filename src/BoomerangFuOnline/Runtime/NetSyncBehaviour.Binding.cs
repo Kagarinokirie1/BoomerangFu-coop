@@ -47,7 +47,8 @@ namespace BoomerangFuOnline.Runtime
             for (int i = 0; i < gm.players.Count; i++)
             {
                 var p = gm.players[i];
-                if (p == null || p.playerType != PlayerType.Bot)
+                if (p == null || Session.IsLocal(p.playerID) || p.playerType != PlayerType.Bot ||
+                    Session.Role == NetRole.Host && Session.SeatNumber(p.playerID) == 0)
                 {
                     continue;
                 }
@@ -59,7 +60,7 @@ namespace BoomerangFuOnline.Runtime
                 }
 
                 if (_remoteSources.TryGetValue(p.playerID, out var existing)
-                    && existing != null && existing.Target != null
+                    && existing != null && existing.Target == p
                     && IsUsableRemote(existing.Target))
                 {
                     continue;
@@ -187,6 +188,7 @@ namespace BoomerangFuOnline.Runtime
 
         internal void ClearResults()
         {
+            _victoryAwards = null;
             _matchEnded = false;
             _matchEndedAt = _matchEndForcedAt = 0f;
             _lastRoundEndSeq = Session?.RoundEndSeq ?? 0;

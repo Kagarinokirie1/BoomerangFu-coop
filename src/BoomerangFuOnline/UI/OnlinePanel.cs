@@ -117,12 +117,15 @@ namespace BoomerangFuOnline.UI
                 {
                     return;
                 }
-                var self = FindSelf(gm);
-                if (self == null || !self.IsSeeker)
+                int seekers = 0;
+                foreach (var p in gm.players)
+                    if (p && Session.IsLocal(p.playerID) && p.IsSeeker) seekers++;
+                if (seekers == 0) return;
+                if (seekers < Session.LocalCount)
                 {
-                    return;   // 只遮捉人者
+                    GUI.Box(new Rect(Screen.width / 2f - 185, 12, 370, 34), "同屏可见躲藏位置，抓人者请闭眼 · " + RemainHideSecondsText(gm));
+                    return;
                 }
-
                 var prev = GUI.color;
                 GUI.color = Color.black;
                 GUI.DrawTexture(new Rect(0f, 0f, Screen.width, Screen.height), Texture2D.whiteTexture);
@@ -172,29 +175,12 @@ namespace BoomerangFuOnline.UI
             }
         }
 
-        private static Player FindSelf(GameManager gm)
-        {
-            try
-            {
-                if (gm == null || gm.players == null)
-                {
-                    return null;
-                }
-                var p = Plugin.Instance;
-                int id = p != null && p.Session != null ? p.Session.LocalPlayerId : 0;
-                for (int i = 0; i < gm.players.Count; i++)
-                {
-                    if (gm.players[i] != null && gm.players[i].playerID == id)
-                    {
-                        return gm.players[i];
-                    }
-                }
-            }
-            catch { }
-            return null;
-        }
         private void OnGUI()
         {
+            if (!_visible && Session?.Connected == true)
+                for (int i = 0; i < Session.LocalCount; i++)
+                    if (!LocalDevices.Available(i))
+                        GUI.Box(new Rect(12, 12 + i * 34, 300, 32), $"本机 {i + 1} 设备断开，请按 F1 改绑");
             DrawMapWarning();
             // 躲藏阶段的灰幕：面板关着也要画（捉人者任何时候都不该看见躲藏过程）
             DrawHideSeekCurtain();

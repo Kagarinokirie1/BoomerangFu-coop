@@ -12,13 +12,15 @@ namespace BoomerangFuOnline.UI
         private readonly List<CharacterType> _characters = new List<CharacterType>(24);
         private bool _pickerRequested, _pickerVisible;
         private NetRole _pickerRole;
+        private int _pickerSeat;
         private Rect _pickerRect;
 
-        private void OpenCharacterPicker()
+        private void OpenCharacterPicker(int local)
         {
             if (!CanChangeCharacter()) return;
             CharacterNames.FillGrid(_characters);
             GUI.FocusControl(null);
+            _pickerSeat = local;
             _pickerRole = Session.Role;
             _pickerRequested = true;
             _pickerRect = new Rect(_window.x, _window.y, PickerWidth, 94 + 48 * ((_characters.Count + Columns - 1) / Columns));
@@ -43,7 +45,7 @@ namespace BoomerangFuOnline.UI
         private void DrawCharacterGrid(int id)
         {
             GUI.Label(new Rect(16, 8, 106, 36), "选择角色", CharacterPickerStyles.Title);
-            GUI.Label(new Rect(122, 8, 244, 36), "当前选中    " + CharacterNames.Get(QuickMatch.MyChar), CharacterPickerStyles.Current);
+            GUI.Label(new Rect(122, 8, 244, 36), $"本机 {_pickerSeat + 1}    " + CharacterNames.Get(QuickMatch.Characters[_pickerSeat]), CharacterPickerStyles.Current);
             if (GUI.Button(new Rect(396, 12, 68, 28), "返回", CharacterPickerStyles.Cell))
                 _pickerRequested = false;
 
@@ -53,7 +55,7 @@ namespace BoomerangFuOnline.UI
             {
                 var type = _characters[i];
                 var cell = new Rect(15 + 76 * (i % Columns), 52 + 48 * (i / Columns), 70, 42);
-                var style = type == QuickMatch.MyChar ? CharacterPickerStyles.Selected : CharacterPickerStyles.Cell;
+                var style = type == QuickMatch.Characters[_pickerSeat] ? CharacterPickerStyles.Selected : CharacterPickerStyles.Cell;
                 bool allowed = OnlineSession.Allows(common, (int)type);
                 GUI.enabled = enabled && allowed;
                 if (GUI.Button(cell, CharacterNames.Get(type), style)) SelectCharacter(type);
@@ -68,11 +70,11 @@ namespace BoomerangFuOnline.UI
         {
             _pickerRequested = false;
             // 房主可能在客机选人期间进入比赛设置。松开鼠标时再检查一次。
-            if (Session.Role != _pickerRole || !CanChangeCharacter() || QuickMatch.MyChar == type) return;
+            if (Session.Role != _pickerRole || !CanChangeCharacter() || QuickMatch.Characters[_pickerSeat] == type) return;
             if (!OnlineSession.Allows(Session.CommonCharacters(), (int)type)) return;
-            QuickMatch.MyChar = type;
+            QuickMatch.Characters[_pickerSeat] = type;
             if (Session.Role == NetRole.Client && Session.Connected)
-                Session.SendLobbySelf((int)type, false);
+                Session.SendLobbySelf((int)type, false, _pickerSeat);
             Plugin.Log.LogInfo($"[面板] 我的角色已更换为{CharacterNames.Get(type)}");
         }
     }

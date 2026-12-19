@@ -111,8 +111,9 @@ namespace BoomerangFuOnline.Runtime
             var current = Singleton<UIManager>.Instance?.GetCurrentMenu();
             bool host = s.Role == NetRole.Host;
             int winner = gm.matchWinners.Count == 1 ? (host ? gm.matchWinners[0] : SlotMap.Unmirror(gm.matchWinners[0])) : -1;
-            if (current is UIMenuMatchEnd)
+            if (current is UIMenuMatchEnd end)
             {
+                if (!VictoryScenario.Check(s, end)) return;
                 Plugin.Log.LogInfo($"[金镖完赛] 回合={_round} 赢家={winner}");
                 _finished = true;
                 return;

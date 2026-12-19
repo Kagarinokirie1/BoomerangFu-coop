@@ -75,10 +75,10 @@ namespace BoomerangFuOnline.Runtime
             if (((PowerupType)frame.Powerup).HasPowerup(PowerupType.FireDisc))
             {
                 Singleton<CellManager>.Instance.ExtinguishCellsAt(to, CellManager.CellType.Fire, true, 10);
-                Patches.ClientTeleportPatch.FireBlockCenter = to;
-                Patches.ClientTeleportPatch.FireBlockUntil = Time.realtimeSinceStartup + 0.5f;
+                Patches.ClientTeleportPatch.FireBlockCenter[player.playerID] = to;
+                Patches.ClientTeleportPatch.FireBlockUntil[player.playerID] = Time.realtimeSinceStartup + 0.5f;
             }
-            if (player.playerID == Session.LocalPlayerId)
+            if (Session.IsLocal(player.playerID))
             {
                 player.attackCooldownTimer = 0f;
                 player.velocity = player.velocityStored = Vector2.zero;

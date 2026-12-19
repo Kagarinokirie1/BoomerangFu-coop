@@ -143,16 +143,6 @@ namespace BoomerangFuOnline.Runtime
                 return;
             }
 
-            if (Session.Role == NetRole.Client)
-            {
-                var self = FindPlayer(gm, Session.LocalPlayerId);
-                if (self != null)
-                {
-                    TrackAndReportDeath(self.playerID, self);
-                }
-                return;
-            }
-
             for (int i = 0; i < gm.players.Count; i++)
             {
                 var p = gm.players[i];
@@ -160,7 +150,7 @@ namespace BoomerangFuOnline.Runtime
                 {
                     continue;
                 }
-                TrackAndReportDeath(p.playerID, p);
+                if (Session.Role == NetRole.Host || Session.IsLocal(p.playerID)) TrackAndReportDeath(p.playerID, p);
             }
         }
 
@@ -200,7 +190,7 @@ namespace BoomerangFuOnline.Runtime
             // P3 倒下会把槽 1（P2）放倒。
             byte diedSlot = Session.Role == NetRole.Host
                 ? (byte)playerId
-                : (byte)SlotMap.MySlotInHostView;
+                : (byte)SlotMap.Unmirror(playerId);
             ReportDeath(player, diedSlot, deathType);
         }
 
