@@ -28,7 +28,7 @@ namespace BoomerangFuOnline.Patches
             {
                 return;
             }
-            if (plugin.Session.IsLocal(__instance.playerID))
+            if (plugin.Session.IsLocal(__instance.playerID) || plugin.Session.HostCpu(__instance.playerID))
             {
                 return;   // 只管代理：主机本体不需要下发
             }

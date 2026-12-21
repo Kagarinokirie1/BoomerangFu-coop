@@ -20,17 +20,19 @@ namespace BoomerangFuOnline.Net
                     }
                     if (!ReadSeat(from, body, out byte lobbySlot)) return;
                     int lobbyChar = body.ReadInt32();
+                    byte hat = body.ReadByte();
                     bool lobbyReady = body.ReadBoolean();
                     int mask = body.ReadInt32() & AllCharacters;
                     if (!_links.TryGetValue(from, out var link)) return;
                     // 大厅定期更新，兼顾结算新解锁与当前许可变化。空集合表示原版尚未就绪。
                     if (mask == 0) return;
                     link.Characters = mask;
+                    _peerHats[lobbySlot] = Allows(CommonCharacters(), lobbyChar) ? FilterHat(hat) : (byte)0;
                     lobbyChar = ChooseCharacter(lobbyChar);
 
                     _peerLobbyChars[lobbySlot] = lobbyChar;
                     Plugin.Log.LogInfo($"[大厅] 槽 P{lobbySlot + 1} 上报角色 {(CharacterType)lobbyChar} ready={lobbyReady}");
-                    if (lobbySlot == LocalCount)
+                    if (lobbySlot == RemotePlayerId)
                     {
                         RemoteLobbyChar = lobbyChar;
                         RemoteLobbyReady = lobbyReady;
@@ -53,6 +55,7 @@ namespace BoomerangFuOnline.Net
                         LobbySlots[i].PlayerId = body.ReadByte();
                         LobbySlots[i].PlayerType = body.ReadByte();
                         LobbySlots[i].CharType = body.ReadInt32();
+                        LobbySlots[i].Hat = FilterHat(body.ReadByte());
                         LobbySlots[i].Ready = body.ReadByte();
                         LobbySlots[i].Name = body.ReadString();   // 2.25.16
                     }
@@ -68,13 +71,19 @@ namespace BoomerangFuOnline.Net
                         return;
                     }
                     int n = body.ReadByte();
-                    MatchChars.Clear();
+                    if (n > SlotMap.MaxSlots || body.BaseStream.Length - body.BaseStream.Position != 6 * n) return;
+                    var next = new Dictionary<byte, int>();
+                    var hats = new byte[SlotMap.MaxSlots];
                     for (int i = 0; i < n; i++)
                     {
                         byte id = body.ReadByte();
-                        int charType = body.ReadInt32();
-                        MatchChars[id] = charType;
+                        if (id >= SlotMap.MaxSlots || next.ContainsKey(id)) return;
+                        next[id] = body.ReadInt32();
+                        hats[id] = FilterHat(body.ReadByte());
                     }
+                    Array.Copy(hats, _matchHats, hats.Length);
+                    MatchChars.Clear();
+                    foreach (var pair in next) MatchChars.Add(pair.Key, pair.Value);
                     Plugin.Log.LogInfo($"收到主机阵容：{string.Join(" ", System.Linq.Enumerable.Select(MatchChars, kv => kv.Key + "=" + kv.Value))}");
                     // 【只读诊断】2.4.68：原文 + 本端槽号，方便和主机侧下发的那行对齐
                     Plugin.Log.LogInfo(

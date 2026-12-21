@@ -194,9 +194,13 @@ namespace BoomerangFuOnline.UI
                 // 只在下一轮布局切换，避免点击时改变当前布局的控件数。
                 if (Event.current.type == EventType.Layout)
                 {
-                    if (_pickerRequested && (!CanChangeCharacter() || _pickerRole != Session.Role))
+                    if (_pickerRequested && (!CanChangeCharacter() || _pickerRole != Session.Role ||
+                        (_pickerSeat >= Session.LocalCount && (_pickerRoster != Session.RosterVersion ||
+                         !Session.HostCpu(_pickerSeat)))))
                         _pickerRequested = false;
                     _pickerVisible = _pickerRequested;
+                    if (_pickerVisible && _step == PickerStep.Hat && _hatCharacters != Session.CommonCharacters())
+                        OpenHats(_pickerSeat);
                 }
                 if (_pickerVisible)
                 {
@@ -205,10 +209,13 @@ namespace BoomerangFuOnline.UI
                 }
                 float scale = Mathf.Min(_scale, Screen.width / 490f);
                 GUI.matrix = Matrix4x4.TRS(Vector3.zero, Quaternion.identity, new Vector3(scale, scale, 1f));
-                _window.height = Mathf.Min(730f, Screen.height / scale - 12f);
+                float height = Session.Role == NetRole.None && !_steamTab
+                    ? 350f + 31f * (Session.LocalCount - 1) : 730f;
+                _window.height = Mathf.Min(height, Screen.height / scale - 12f);
                 _window.x = Mathf.Clamp(_window.x, 0f, Mathf.Max(0f, Screen.width / scale - _window.width));
                 _window.y = Mathf.Clamp(_window.y, 0f, Screen.height / scale - _window.height);
-                _window = GUILayout.Window(0x0F01, _window, Draw, "Boomerang Fu Online [F1]");
+                CharacterPickerStyles.EnsureBuilt();
+                _window = GUILayout.Window(0x0F01, _window, Draw, "", CharacterPickerStyles.Panel);
             }
             catch (ExitGUIException) { throw; }
             catch (Exception ex)

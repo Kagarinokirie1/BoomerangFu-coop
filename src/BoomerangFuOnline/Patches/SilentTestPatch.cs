@@ -9,9 +9,17 @@ namespace BoomerangFuOnline.Patches
     internal static class SilentTestPatch
     {
         private static bool HasTestFlag() =>
+#if PANEL_TEST
+            File.Exists(Path.Combine(BepInEx.Paths.ConfigPath, "bfo_panel.flag")) ||
+#endif
             File.Exists(Path.Combine(BepInEx.Paths.ConfigPath, "bfo_autohost.flag")) ||
             File.Exists(Path.Combine(BepInEx.Paths.ConfigPath, "bfo_autotest.flag"));
+#if PANEL_TEST
+        internal static readonly bool Enabled = System.Array.IndexOf(System.Environment.GetCommandLineArgs(), "-bfo-panel-test") >= 0 &&
+            File.Exists(Path.Combine(BepInEx.Paths.ConfigPath, "bfo_panel.flag"));
+#else
         internal static readonly bool Enabled = Application.isBatchMode && HasTestFlag();
+#endif
         private static float _nextCheck;
 
         internal static void CheckExit()

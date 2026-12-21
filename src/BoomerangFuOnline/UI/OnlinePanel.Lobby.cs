@@ -52,15 +52,19 @@ namespace BoomerangFuOnline.UI
             if (isHost)
             {
                 DrawSharedMaps();
-                GUILayout.Label("选择模式（两边同时进比赛设置）：");
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button("自由击杀")) { HostPickMode(QuickMatch.ModeDeathMatch); }
-                if (GUILayout.Button("组队")) { HostPickMode(QuickMatch.ModeTeamUp); }
-                GUILayout.EndHorizontal();
-                GUILayout.BeginHorizontal();
-                if (GUILayout.Button("捉迷藏")) { HostPickMode(QuickMatch.ModeHideAndSeek); }
-                if (GUILayout.Button("金色回旋镖")) { HostPickMode(QuickMatch.ModeGoldenDisc); }
-                GUILayout.EndHorizontal();
+                // 模式切换会重建大厅。加载或对战时只保留返回主菜单的入口。
+                if (Singleton<GameManager>.Instance?.gameState == GameManager.GameState.Menu)
+                {
+                    GUILayout.Label("选择模式（所有人一起进入比赛设置）");
+                    GUILayout.BeginHorizontal();
+                    if (PanelButton("自由击杀", HalfRow)) HostPickMode(QuickMatch.ModeDeathMatch);
+                    if (PanelButton("组队", HalfRow)) HostPickMode(QuickMatch.ModeTeamUp);
+                    GUILayout.EndHorizontal();
+                    GUILayout.BeginHorizontal();
+                    if (PanelButton("捉迷藏", HalfRow)) HostPickMode(QuickMatch.ModeHideAndSeek);
+                    if (PanelButton("金色回旋镖", HalfRow)) HostPickMode(QuickMatch.ModeGoldenDisc);
+                    GUILayout.EndHorizontal();
+                }
 
                 GUILayout.Space(6);
                 var uiBack = Singleton<UIManager>.Instance;
@@ -68,14 +72,13 @@ namespace BoomerangFuOnline.UI
                 bool atMainMenu = curBack == null || curBack.MenuID == UIMenuBase.MenuType.Main;
                 var prevBackEnabled = GUI.enabled;
                 GUI.enabled = !atMainMenu;
-                if (GUILayout.Button(atMainMenu ? "返回主菜单（已在主菜单）" : "返回主菜单（两边一起）",
-                                     GUILayout.Height(26)))
+                if (PanelButton(atMainMenu ? "返回主菜单（已在主菜单）" : "返回主菜单（两边一起）"))
                 {
                     HostBackToMainMenu();
                 }
                 GUI.enabled = prevBackEnabled;
             }
-            else
+            else if (Session.Connected && CanChangeCharacter())
             {
                 GUILayout.Label("等主机选模式……");
             }
@@ -83,21 +86,12 @@ namespace BoomerangFuOnline.UI
             if (teamMode && Session != null && Session.Connected)
             {
                 GUILayout.Space(6);
-                for (int i = 0; i < Session.LocalCount; i++)
-                {
-                    GUILayout.BeginHorizontal();
-                    GUILayout.Label($"本机 {i + 1}   P{Session.FirstSlot + i + 1}", GUILayout.Width(104));
-                    if (GUILayout.Button("红队", GUILayout.Height(26))) PickTeam(1, i);
-                    if (GUILayout.Button("蓝队", GUILayout.Height(26))) PickTeam(2, i);
-                    GUILayout.EndHorizontal();
-                }
                 if (Session.Role == NetRole.Host)
                 {
                     bool ready = CanStartTeamMatch();
                     var prevTeamEnabled = GUI.enabled;
                     GUI.enabled = ready;
-                    if (GUILayout.Button(ready ? "开始比赛（组队已就绪）" : "开始比赛（等所有人选队）",
-                                         GUILayout.Height(28)))
+                    if (PrimaryButton(ready ? "开始比赛（组队已就绪）" : "开始比赛（等所有人选队）"))
                     {
                         HostStartTeamMatch();
                     }

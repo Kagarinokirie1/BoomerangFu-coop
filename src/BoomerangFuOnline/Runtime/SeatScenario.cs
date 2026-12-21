@@ -6,7 +6,7 @@ using UnityEngine;
 namespace BoomerangFuOnline.Runtime
 {
     // 只在隔离桌面批处理演练生效，按控制器写入原版 PlayerInput。
-    internal static class SeatScenario
+    internal static partial class SeatScenario
     {
         internal static int Total;
         private static int _round;
@@ -20,6 +20,8 @@ namespace BoomerangFuOnline.Runtime
             var args = File.ReadAllText(Path.Combine(BepInEx.Paths.ConfigPath, "bfo_seats.flag")).Trim().Split(' ');
             session.SetLocalCount(int.Parse(args[0]));
             Total = int.Parse(args[1]);
+            _guestFirst = args.Length > 2 && args[2] == "2";
+            _testCpu = args.Length > 2 && (_guestFirst || args[2] == "1") && Patches.SilentTestPatch.Enabled;
         }
 
         private static bool _picked;
@@ -28,8 +30,9 @@ namespace BoomerangFuOnline.Runtime
             if (_picked || !s.Connected || s.MatchMode != QuickMatch.ModeTeamUp ||
                 !(Singleton<UIManager>.Instance?.GetCurrentMenu() is UIMenuMatchSettings)) return;
             _picked = true;
-            for (int i = 0; i < s.LocalCount; i++)
+            for (int i = 0; i < SlotMap.MaxSlots; i++)
             {
+                if (!s.CanEditSeat(i)) continue;
                 byte team = (byte)(1 + (s.FirstSlot + i) % 2);
                 if (s.Role == NetRole.Host) s.SetHostTeam(team, i);
                 else s.SendMyTeam(team, i);
@@ -87,6 +90,7 @@ namespace BoomerangFuOnline.Runtime
                 }
                 if (inputs.Count != s.LocalCount) Plugin.Log.LogError("[同屏检查] 真人数错误");
             }
+            if (_testCpu && t > 0.3f) CheckCpu(s, gm, t);
             if (!_done && t > 5f)
             {
                 _done = true;

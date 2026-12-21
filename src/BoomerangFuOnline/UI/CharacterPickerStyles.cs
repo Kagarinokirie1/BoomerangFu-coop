@@ -4,7 +4,7 @@ namespace BoomerangFuOnline.UI
 {
     internal static class CharacterPickerStyles
     {
-        internal static GUIStyle Window, Title, Current, Hint, Cell, Selected;
+        internal static GUIStyle Window, Panel, Title, Current, Hint, Cell, Selected, Action, Active, Danger, Primary;
         private static Font _font;
 
         internal static void EnsureBuilt()
@@ -23,6 +23,21 @@ namespace BoomerangFuOnline.UI
             Cell = Button(0x272C36, 0x3B4659, 0x4B5A72, 0xE8EAEF);
             Selected = Button(0xFFC94D, 0xFFDB80, 0xE9AB3F, 0x28200E);
             Selected.fontStyle = FontStyle.Bold;
+            Action = Row(Cell);
+            Active = Row(Selected);
+            Danger = Row(Button(0x43272F, 0x633541, 0x7E3F4A, 0xFFB6B6));
+            Primary = Row(Button(0x986617, 0xB57919, 0x835615, 0xFFFFFF));
+            Panel = new GUIStyle(Window) { padding = new RectOffset(10, 10, 34, 10) };
+        }
+
+        private static GUIStyle Row(GUIStyle style)
+        {
+            return new GUIStyle(style)
+            {
+                fixedHeight = 28, stretchWidth = true,
+                margin = new RectOffset(3, 3, 3, 3),
+                padding = new RectOffset(4, 4, 0, 0)
+            };
         }
 
         private static GUIStyle Label(int size, int color, FontStyle weight = FontStyle.Normal)

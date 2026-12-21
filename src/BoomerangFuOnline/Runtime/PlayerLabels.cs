@@ -39,7 +39,8 @@ namespace BoomerangFuOnline.Runtime
 
         public static string Label(int localPlayerId)
         {
-            return "P" + (SlotOf(localPlayerId) + 1);
+            int slot = SlotOf(localPlayerId);
+            return "P" + (slot + 1) + (Plugin.Instance?.Session?.Difficulty(slot) > 0 ? " CPU" : "");
         }
     }
 }

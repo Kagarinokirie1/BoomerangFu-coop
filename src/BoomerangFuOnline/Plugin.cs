@@ -118,6 +118,9 @@ namespace BoomerangFuOnline
             Session.ReadMapPacks = Runtime.SharedMaps.ReadLocal;
             Session.ReadCharacters = Runtime.QuickMatch.ReadUnlocked;
             Session.ReadSelection = i => (int)QuickMatch.Characters[i];
+            Session.ReadHat = QuickMatch.ReadHat;
+            Session.HatAllowed = QuickMatch.SharedHat;
+            Session.MoveCpuAppearance = QuickMatch.MoveCpuAppearance;
             Session.OnClash += Patches.ClashPatch.Play;
             Session.SettingsRosterChanged += Runtime.QuickMatch.RefreshSettingsRoster;
             Friends = new SteamFriendsLink(Session);
@@ -441,6 +444,8 @@ namespace BoomerangFuOnline
             }
 
             Session?.Update();
+            if (Session != null) QuickMatch.RefreshSharedHats(Session);
+            if (ScenarioCheck.Seats) SeatScenario.PrepareCpu(Session);
             // 大厅看门狗：Init 之后 1.5 秒大厅还没挂上就退回主菜单（见 LobbyInitGuardPatch）
             LobbyRecoveryWatchdog.Tick();
             // UI 导航看门狗：菜单把 sendNavigationEvents 锁死超过 1.5 秒就强制放开

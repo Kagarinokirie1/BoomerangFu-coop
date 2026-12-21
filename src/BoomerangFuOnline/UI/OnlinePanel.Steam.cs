@@ -43,11 +43,11 @@ namespace BoomerangFuOnline.UI
             try
             {
                 GUI.enabled = enabled && idle;
-                if (GUILayout.Toggle(!_steamTab && Session.Steam == null, "UDP 地址", GUI.skin.button) && GUI.enabled)
+                if (ChoiceButton("UDP 地址", !_steamTab && Session.Steam == null, HalfRow) && GUI.enabled)
                     _steamTab = false;
                 GUI.enabled = enabled && idle && link.Available;
                 if (!link.Available) GUI.color = new Color(0.62f, 0.62f, 0.62f, tint.a);
-                if (GUILayout.Toggle(_steamTab, "Steam 好友", GUI.skin.button) && GUI.enabled) _steamTab = true;
+                if (ChoiceButton("Steam 好友", _steamTab, HalfRow) && GUI.enabled) _steamTab = true;
                 if (_lastSteamAvailable != link.Available)
                 {
                     _lastSteamAvailable = link.Available;
@@ -102,17 +102,17 @@ namespace BoomerangFuOnline.UI
             {
                 GUILayout.BeginHorizontal();
                 GUILayout.Label(link.Inviter + " 邀请你加入好友房");
-                if (GUILayout.Button("接受邀请", GUILayout.Width(90))) link.AcceptInvite();
-                if (GUILayout.Button("忽略", GUILayout.Width(60))) link.Dismiss();
+                if (PanelButton("接受邀请", GUILayout.Width(90))) link.AcceptInvite();
+                if (PanelButton("忽略", GUILayout.Width(60))) link.Dismiss();
                 GUILayout.EndHorizontal();
             }
             GUILayout.BeginHorizontal();
-            if (idle && GUILayout.Button(_allowUdp ? "创建混合房" : "创建好友房", GUILayout.Height(26)))
+            if (idle && PrimaryButton(_allowUdp ? "创建混合房" : "创建好友房"))
             {
                 int port = _allowUdp ? ParsePort() : 0;
                 if (port >= 0) link.Host(_allowUdp ? (int?)port : null);
             }
-            if (GUILayout.Button("刷新好友", GUILayout.Height(26))) link.Refresh();
+            if (PanelButton("刷新好友")) link.Refresh();
             GUILayout.Label("搜索", GUILayout.Width(36));
             _search = GUILayout.TextField(_search, 32, GUILayout.Width(145));
             GUILayout.EndHorizontal();
@@ -127,7 +127,7 @@ namespace BoomerangFuOnline.UI
                 any = true;
                 GUILayout.BeginHorizontal();
                 GUILayout.Label(friend.Name);
-                if (GUILayout.Button(idle ? "加入房间" : "发送邀请", GUILayout.Width(100)))
+                if (PanelButton(idle ? "加入房间" : "发送邀请", GUILayout.Width(100)))
                 {
                     if (idle) link.Join(friend.Room);
                     else link.Invite(friend.Id);

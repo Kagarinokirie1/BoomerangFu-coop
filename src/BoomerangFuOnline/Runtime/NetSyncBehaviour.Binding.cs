@@ -48,7 +48,7 @@ namespace BoomerangFuOnline.Runtime
             {
                 var p = gm.players[i];
                 if (p == null || Session.IsLocal(p.playerID) || p.playerType != PlayerType.Bot ||
-                    Session.Role == NetRole.Host && Session.SeatNumber(p.playerID) == 0)
+                    Session.HostCpu(p.playerID) || Session.Role == NetRole.Host && Session.SeatNumber(p.playerID) == 0)
                 {
                     continue;
                 }

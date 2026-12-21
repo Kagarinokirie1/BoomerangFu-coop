@@ -105,7 +105,7 @@ namespace BoomerangFuOnline.Runtime
                 int host = SlotMap.Unmirror(i);
                 bool human = session.IsLocal(i);
                 Character c = null;
-                if (human) c = FindChar(lobby, Characters[i]);
+                if (human || session.HostCpu(i)) c = FindChar(lobby, Characters[i]);
                 else if (session.Role == NetRole.Host && session.TryGetPeerLobbyChar(host, out var reported))
                     c = FindChar(lobby, (CharacterType)session.ChooseCharacter(reported));
                 else if (session.Role == NetRole.Client && session.HasLobbyState && host < session.LobbySlotCount &&
@@ -138,7 +138,7 @@ namespace BoomerangFuOnline.Runtime
             }
 
             Plugin.Log.LogInfo(
-                $"[快速开局] 建槽 {want} 个（{session.LocalCount} 真人 + {want - session.LocalCount} 远端），SlotMap.PlayerCount={SlotMap.PlayerCount}，" +
+                $"[快速开局] 建槽 {want} 个（{session.LocalCount} 真人 + {session.CpuCount} 人机 + {want - session.LocalCount - session.CpuCount} 远端），SlotMap.PlayerCount={SlotMap.PlayerCount}，" +
                 $"槽0={mine.characterType}，进比赛设置");
             Patches.SlotDiag.DumpLobby("Prepare写完槽位", lobby);
 

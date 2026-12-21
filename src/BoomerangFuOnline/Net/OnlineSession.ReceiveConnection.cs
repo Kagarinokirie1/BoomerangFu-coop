@@ -52,7 +52,12 @@ namespace BoomerangFuOnline.Net
                     byte size = body.ReadByte();
                     if (LocalCharacters == 0 || size < 1 || size >= SlotMap.MaxSlots || _departed.Contains(peerId)) return;
                     var selection = new int[size];
-                    for (int i = 0; i < size; i++) selection[i] = body.ReadInt32();
+                    var hats = new byte[size];
+                    for (int i = 0; i < size; i++)
+                    {
+                        selection[i] = body.ReadInt32();
+                        hats[i] = body.ReadByte();
+                    }
                     bool known = _clientSlots.TryGetValue(peerId, out var allocated);
                     if (known && _width[allocated] != size) return;
                     int replacing = _peerSlotMap.TryGetValue(from, out var prior) ? _width[prior] : 0;
@@ -81,10 +86,11 @@ namespace BoomerangFuOnline.Net
                     bool joining = !_peerSlotMap.TryGetValue(from, out byte mySlot);
                     if (joining)
                     {
-                        if (FindBlock(size, from) == 0) CompactPeerSlots();
+                        if ((!WorldReady || InMatchSettings?.Invoke() == true) && SeatEnd != ActivePlayers) CompactPeerSlots();
                         mySlot = FindBlock(size, from);
                         if (mySlot == 0) return;
                         Steam?.Confirm(from);
+                        _joinOrder.Add(mySlot);
                         _width[mySlot] = size;
                         for (byte i = mySlot; i < mySlot + size; i++)
                         {
@@ -96,7 +102,13 @@ namespace BoomerangFuOnline.Net
                         _peerSlotMap[from] = mySlot;
                         _clientSlots[peerId] = mySlot;
                         for (int i = 0; i < size; i++)
-                            if (selection[i] != 0) _peerLobbyChars[(byte)(mySlot + i)] = ChooseCharacter(selection[i]);
+                        {
+                            if (selection[i] == 0) continue;
+                            byte slot = (byte)(mySlot + i);
+                            int chosen = ChooseCharacter(selection[i]);
+                            _peerLobbyChars[slot] = chosen;
+                            _peerHats[slot] = chosen == selection[i] ? FilterHat(hats[i]) : (byte)0;
+                        }
                         if (_remote != null && !_extraRemotes.Contains(from) && !from.Equals(_remote))
                         {
                             _extraRemotes.Add(from);

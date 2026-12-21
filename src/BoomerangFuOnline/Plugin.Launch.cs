@@ -413,7 +413,7 @@ namespace BoomerangFuOnline
             for (int i = 0; i < gm.players.Count; i++)
             {
                 var p = gm.players[i];
-                if (p == null || Session.IsLocal(p.playerID) || p.playerType != PlayerType.Bot)
+                if (p == null || Session.IsLocal(p.playerID) || Session.HostCpu(p.playerID) || p.playerType != PlayerType.Bot)
                 {
                     continue;
                 }

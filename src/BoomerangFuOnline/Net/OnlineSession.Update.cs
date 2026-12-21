@@ -32,7 +32,12 @@ namespace BoomerangFuOnline.Net
                         w.Write((byte)(ReadMapPacks?.Invoke() ?? MapPacks.Base));
                         w.Write(characters);
                         w.Write((byte)LocalCount);
-                        for (int i = 0; i < LocalCount; i++) w.Write(ReadSelection?.Invoke(i) ?? 0);
+                        for (int i = 0; i < LocalCount; i++)
+                        {
+                            int type = ReadSelection?.Invoke(i) ?? 0;
+                            w.Write(type);
+                            w.Write(ReadHat?.Invoke(i, type) ?? (byte)0);
+                        }
                     }));
                 }
             }
@@ -54,12 +59,13 @@ namespace BoomerangFuOnline.Net
             // 读图时主机不清槽。客机保留真实收包时间，等待新地图时仍可修复失效线路。
             if (Connected && Role == NetRole.Host && HostIsLoadingOrTransition())
                 _lastRecvTime = Time.realtimeSinceStartup;
-            if (Connected && LastRecvAgo > (Role == NetRole.Host ? NetProtocol.HostTimeoutSeconds : NetProtocol.ClientTimeoutSeconds))
+            // 真人客机由 TickPeerSilence 逐端清理。房主本机的人机不会发包，不能因此关闭房间。
+            bool hostTimeout = Role == NetRole.Host && ActivePeerCount == 0 && CpuCount == 0 &&
+                LastRecvAgo > NetProtocol.HostTimeoutSeconds;
+            bool clientTimeout = Role == NetRole.Client && LastRecvAgo > NetProtocol.ClientTimeoutSeconds;
+            if (Connected && (hostTimeout || clientTimeout))
             {
-                if (Role == NetRole.Host && _peerSlotMap.Count > 0)
-                {
-                }
-                else if (Role == NetRole.Client && _remote != null)
+                if (Role == NetRole.Client && _remote != null)
                 {
                     // ★ 2.25.87：**客机超时不再散局，改成「重连中」。**
                     // 不动 Connected（不触发 OnDisconnected / 不回主菜单），只把静默计时重新起算，

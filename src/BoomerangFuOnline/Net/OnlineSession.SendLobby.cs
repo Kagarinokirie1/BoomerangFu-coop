@@ -42,11 +42,11 @@ namespace BoomerangFuOnline.Net
             {
                 return;
             }
-            if (!IsLocal(local)) return;
+            if (!CanEditSeat(local)) return;
             Teams[local] = team > 2 ? (byte)0 : team;
             TeamSeq++;
             HasTeamTable = true;
-            Plugin.Log.LogInfo("[组队] 主机选队 = " + TeamName(team) + "，广播队表");
+            Plugin.Log.LogInfo($"[组队] 房主为 P{local + 1} 选择{TeamName(team)}，广播队表");
             BroadcastTeams();
             Runtime.QuickMatch.ApplyTeamsToLobby(this);
         }
@@ -206,7 +206,9 @@ namespace BoomerangFuOnline.Net
             var packet = NetProtocol.Build(PacketType.LobbySelf, w =>
             {
                 WriteSeat(w, local);
-                w.Write(ChooseCharacter(charType));
+                int chosen = ChooseCharacter(charType);
+                w.Write(chosen);
+                w.Write(ReadHat?.Invoke(local, chosen) ?? (byte)0);
                 w.Write(ready);
                 w.Write(LocalCharacters);
             });
@@ -231,6 +233,7 @@ namespace BoomerangFuOnline.Net
                     w.Write(slots[i].PlayerId);
                     w.Write(slots[i].PlayerType);
                     w.Write(slots[i].CharType);
+                    w.Write(slots[i].Hat);
                     w.Write(slots[i].Ready);
                     w.Write(slots[i].Name ?? string.Empty);
                 }

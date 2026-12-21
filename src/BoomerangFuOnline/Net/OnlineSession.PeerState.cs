@@ -329,6 +329,7 @@ namespace BoomerangFuOnline.Net
             public byte PlayerType;   // 0 = 空 / 1 = 真人 / 2 = Bot
             // CharacterType 是位标志枚举（Carrot=1024, Sushi=2048...），byte 装不下，必须用 int
             public int CharType;
+            public byte Hat;
             public byte Ready;        // 0 = 未就绪 / 1 = 已就绪
             // ★ 2.25.16：名字。三个面板要显示同一份名单，光有角色不够 ——
             // 两个客机可能选同一个角色，没有名字就分不清谁是谁。

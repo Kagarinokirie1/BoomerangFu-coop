@@ -5,20 +5,6 @@ using BoomerangFuOnline.Runtime;
 
 namespace BoomerangFuOnline.Patches
 {
-    // 启动、游戏场景和标题页都会重新读取配置。在读取完成时设置，允许之后手动关闭。
-    [HarmonyPatch(typeof(SettingsManager), "OnOptionsLoaded")]
-    internal static class SharedKeyboardPatch
-    {
-        private static void Postfix(SettingsManager __instance)
-        {
-            var options = __instance.GameOptions;
-            if (options == null) return;
-            bool previous = options.secondKeyboardAllowed;
-            options.secondKeyboardAllowed = true;
-            Plugin.Log.LogInfo($"[共享键盘] 加载选项后开启，原设置={previous}");
-        }
-    }
-
     // 原版 CreatePlayer 以大厅 playerID 创建控制器。选择的设备可能由其他 Rewired 玩家持有。
     [HarmonyPatch(typeof(GameManager), "CreatePlayer")]
     internal static class LocalControllerPatch

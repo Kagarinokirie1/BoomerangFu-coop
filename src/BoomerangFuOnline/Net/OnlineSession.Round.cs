@@ -24,7 +24,7 @@ namespace BoomerangFuOnline.Net
                     w.Write(CommonCharacters());
                     w.Write(_participants);
                     w.Write(_peerSlotMap[pair.Key]);
-                    w.Write(_width);
+                    WriteRoster(w);
                     w.Write(pair.Key.Equals(newcomer));
                     w.Write(MatchMode);
                 });
@@ -56,12 +56,12 @@ namespace BoomerangFuOnline.Net
         }
         private void PublishRoster(bool compact)
         {
-            int count = LocalCount;
-            foreach (byte slot in _peerSlotMap.Values) count = Mathf.Max(count, slot + _width[slot]);
+            int count = SeatEnd;
             if (!compact && WorldReady) count = Mathf.Max(count, _participants);
             _participants = (byte)count;
             SlotMap.Configure(count, 0, LocalCount);
-            HasRemoteLobby = _peerLobbyChars.TryGetValue((byte)LocalCount, out int firstChar);
+            RemotePlayerId = _remote != null && _peerSlotMap.TryGetValue(_remote, out var first) ? first : LocalCount;
+            HasRemoteLobby = _peerLobbyChars.TryGetValue((byte)RemotePlayerId, out int firstChar);
             RemoteLobbyChar = firstChar;
             ++_rosterVersion;
             foreach (var ep in _peerSlotMap.Keys)
@@ -73,7 +73,7 @@ namespace BoomerangFuOnline.Net
                     w.Write(CommonCharacters());
                     w.Write(_participants);
                     w.Write(_peerSlotMap[ep]);
-                    w.Write(_width);
+                    WriteRoster(w);
                     w.Write(false);
                     w.Write(-2); // 仅安装名单，不能触发设置页或改变回合
                 });
@@ -95,7 +95,7 @@ namespace BoomerangFuOnline.Net
                 w.Write(link.Epoch);
                 w.Write(_rosterVersion);
                 w.Write(CommonCharacters());
-                w.Write(_width);
+                WriteRoster(w);
             }));
         }
         private uint _connectionSerial;

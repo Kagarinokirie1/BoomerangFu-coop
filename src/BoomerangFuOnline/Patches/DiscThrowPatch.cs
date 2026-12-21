@@ -42,7 +42,7 @@ namespace BoomerangFuOnline.Patches
                 return true;
             }
             // 主机本体的镖照常扔
-            if (plugin.Session.IsLocal(__instance.playerID))
+            if (plugin.Session.IsLocal(__instance.playerID) || plugin.Session.HostCpu(__instance.playerID))
             {
                 return true;
             }

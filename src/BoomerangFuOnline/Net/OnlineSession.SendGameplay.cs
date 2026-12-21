@@ -66,20 +66,29 @@ namespace BoomerangFuOnline.Net
 
         public void SendMatchConfig(byte[] ids, int[] types)
         {
-            if (Role != NetRole.Host || !Connected || _remote == null || ids == null)
+            if (Role != NetRole.Host || ids == null || types == null || ids.Length != types.Length ||
+                ids.Length > SlotMap.MaxSlots || Array.Exists(ids, id => id >= SlotMap.MaxSlots))
             {
                 return;
             }
-            int n = Math.Min(ids.Length, types != null ? types.Length : 0);
+            int n = ids.Length;
+            Array.Clear(_matchHats, 0, _matchHats.Length);
+            // 即使房主只带人机开局，后来加入的客机也要具备本场角色。
             RequiredCharacters = 0;
-            for (int i = 0; i < n; i++) RequiredCharacters |= types[i];
+            for (int i = 0; i < n; i++)
+            {
+                RequiredCharacters |= types[i];
+                _matchHats[ids[i]] = LobbyHat(ids[i], types[i]);
+            }
+            if (!Connected || _remote == null) return;
             var packet = NetProtocol.Build(PacketType.MatchConfig, w =>
             {
                 w.Write((byte)n);
                 for (int i = 0; i < n; i++)
                 {
                     w.Write(ids[i]);
-                    w.Write(types[i]);   // int
+                    w.Write(types[i]);
+                    w.Write(_matchHats[ids[i]]);
                 }
             });
             QueueReliable(packet);

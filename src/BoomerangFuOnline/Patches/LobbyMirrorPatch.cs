@@ -83,14 +83,15 @@ namespace BoomerangFuOnline.Patches
                 slots[i] = default(OnlineSession.LobbySlot);
                 slots[i].PlayerId = (byte)i;
             }
-            for (int i = 0; i < session.LocalCount; i++)
+            for (int i = 0; i < n; i++)
             {
-                slots[i].PlayerType = slots[i].Ready = 1;
-                slots[i].CharType = (int)Runtime.QuickMatch.Characters[i];
-                slots[i].Name = session.LocalName;
-            }
-            for (int i = session.LocalCount; i < n; i++)
-            {
+                if (session.CanEditSeat(i))
+                {
+                    slots[i].PlayerType = slots[i].Ready = 1;
+                    slots[i].CharType = (int)Runtime.QuickMatch.Characters[i];
+                    slots[i].Name = session.HostCpu(i) ? OnlineSession.CpuName(session.Difficulty(i)) : session.LocalName;
+                    continue;
+                }
                 int c;
                 if (!session.TryGetPeerLobbyChar(i, out c))
                 {
@@ -104,6 +105,7 @@ namespace BoomerangFuOnline.Patches
                 slots[i].Name = nm ?? string.Empty;
             }
             // 主机自己也存一份，面板两边读同一字段
+            for (int i = 0; i < n; i++) slots[i].Hat = session.LobbyHat(i, slots[i].CharType);
             session.SetLocalLobbyState(slots, n);
             session.SendLobbyState(slots, n);
             // MirrorRemoteSlot 已停用：

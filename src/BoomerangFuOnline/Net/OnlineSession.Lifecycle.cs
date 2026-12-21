@@ -112,6 +112,7 @@ namespace BoomerangFuOnline.Net
             CharacterJoinRejected = false;
             RequiredCharacters = 0;
             _roomCharacters = AllCharacters;
+            _hatCharacters = 0;
             _clientSlots.Clear();   // 2.25.94：会话 id 映射跟着会话一起清
             _peer.Stop();
             if (Steam != null) _peer = new UdpPeer();
@@ -129,6 +130,11 @@ namespace BoomerangFuOnline.Net
             FirstSlot = 0;
             HasRemoteLobby = false;
             _peerLobbyChars.Clear();
+            _peerHats.Clear();
+            _joinOrder.Clear();
+            CpuCount = 0;
+            Array.Clear(_cpu, 0, _cpu.Length);
+            Array.Clear(_matchHats, 0, _matchHats.Length);
             _peerNames.Clear();
 
             _peerSlotMap.Clear();

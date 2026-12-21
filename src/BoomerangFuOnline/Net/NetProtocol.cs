@@ -203,7 +203,9 @@ namespace BoomerangFuOnline.Net
         // v28 同步角色可选集合、入房限制、结算前分数与拼刀事件。
         // v29 握手申请整组席位，名单附每端人数，玩家消息携带名单版本及主机槽。
         // v30 整场胜利通知携带主机实际展示的每人前三项结算标签。
-        public const byte Version = 30;
+        // v31 名单增加逐席人机难度，选角和开赛阵容增加头饰。
+        // v32 人机和客机组按实际加入顺序混排，难度位可在客机前后。
+        public const byte Version = 32;
         public const int DefaultPort = 27111;
         public const float ClientTimeoutSeconds = 25f;
         public const float HostTimeoutSeconds = 25f;

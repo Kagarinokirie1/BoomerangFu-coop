@@ -7,8 +7,21 @@ namespace BoomerangFuOnline.UI
 {
     public sealed partial class OnlinePanel
     {
+        private static bool PanelButton(string text, params GUILayoutOption[] options) =>
+            GUILayout.Button(text, CharacterPickerStyles.Action, options);
+        private static bool ChoiceButton(string text, bool selected, params GUILayoutOption[] options) =>
+            GUILayout.Button(text, selected ? CharacterPickerStyles.Active : CharacterPickerStyles.Action, options);
+        private static bool DangerButton(string text, params GUILayoutOption[] options) =>
+            GUILayout.Button(text, CharacterPickerStyles.Danger, options);
+        // 先给两列相同的基础宽度，再平分滚动条以外的空间，避免中线随文字长度偏移。
+        private static readonly GUILayoutOption[] HalfRow = { GUILayout.Width(100), GUILayout.ExpandWidth(true) };
+        private static bool PrimaryButton(string text, params GUILayoutOption[] options) =>
+            GUILayout.Button(text, CharacterPickerStyles.Primary, options);
+
         private void Draw(int id)
         {
+            GUI.Label(new Rect(14, 4, 360, 28), $"Boomerang Fu Online  {PluginInfo.Version}", CharacterPickerStyles.Title);
+            GUI.Label(new Rect(398, 4, 78, 28), "F1 收起", CharacterPickerStyles.Hint);
             _scroll = GUILayout.BeginScrollView(_scroll);
             bool idle = Session.Role == NetRole.None;
             if (!idle) DrawLobbyButtons();
@@ -40,12 +53,11 @@ namespace BoomerangFuOnline.UI
                 GUILayout.Label("房间没有共同可选角色或本场含未解锁角色，请等房主返回大厅。");
             if (Session.MapJoinRejected)
                 GUILayout.Label("本场包含你未解锁的地图，请等房主返回大厅后再加入。");
-            GUILayout.Label("版本：" + PluginInfo.Version + "（双方必须一致）");
 
             if (idle) DrawSeats(false);
             DrawConnection();
             GUILayout.BeginHorizontal();
-            if (!idle && GUILayout.Button("断开", GUILayout.Height(28)))
+            if (!idle && DangerButton("断开"))
             {
                 Session.Stop();
                 Sync.ClearAll();
@@ -82,14 +94,14 @@ namespace BoomerangFuOnline.UI
                         Session.RttMs, Session.JitterMs, Session.JitterPeakMs, Session.LossPercent, Session.SnapshotRate));
                     GUILayout.BeginHorizontal();
                     GUILayout.Label("回放延迟", GUILayout.Width(60));
-                    if (GUILayout.Button(NetClientTuning.Auto ? "自动 ●" : "自动", GUILayout.Width(62)))
+                    if (ChoiceButton("自动", NetClientTuning.Auto, GUILayout.Width(62)))
                     {
                         NetClientTuning.SetAuto(!NetClientTuning.Auto);
                     }
                     for (int i = 1; i < DelayTiers.Length; i++)   // 2.25.89：100 只作应急，不给手动档
                     {
                         bool on = !NetClientTuning.Auto && NetClientTuning.TierIndex == i;
-                        if (GUILayout.Button((on ? "● " : "") + (DelayTiers[i] * 1000f).ToString("0") + "ms", GUILayout.Width(70)))
+                        if (ChoiceButton((DelayTiers[i] * 1000f).ToString("0") + "ms", on, GUILayout.Width(70)))
                         {
                             NetClientTuning.SetManual(i);
                         }
@@ -108,12 +120,10 @@ namespace BoomerangFuOnline.UI
                 }
             }
 
-            GUILayout.Space(6);
-            GUILayout.Label("玩家列表：");
             DumpPlayers();
 
             GUILayout.EndScrollView();
-            GUI.DragWindow(new Rect(0, 0, 10000, 22));
+            GUI.DragWindow(new Rect(0, 0, 10000, 32));
         }
 
         private void DrawUdp()
@@ -132,7 +142,7 @@ namespace BoomerangFuOnline.UI
             // 主机那边就把同一台机器当成好几台客机（P2~P6 全被占满，实测）。
             var prevNetEnabled = GUI.enabled;
             GUI.enabled = Session != null && Session.Role == NetRole.None;
-            if (GUILayout.Button("作为主机开房", GUILayout.Height(28)))
+            if (PrimaryButton("作为主机开房", HalfRow))
             {
                 int port = ParsePort();
                 if (port > 0 && Session.StartHost(port, Environment.MachineName))
@@ -140,7 +150,7 @@ namespace BoomerangFuOnline.UI
                     _status = "主机已开启";
                 }
             }
-            if (GUILayout.Button("加入主机", GUILayout.Height(28)))
+            if (PrimaryButton("加入主机", HalfRow))
             {
                 int port = ParsePort();
                 if (port > 0)
@@ -175,7 +185,7 @@ namespace BoomerangFuOnline.UI
             for (int i = 0; i < gm.players.Count; i++)
             {
                 var p = gm.players[i];
-                if (p == null || p.playerType != PlayerType.Bot)
+                if (p == null || Session.HostCpu(p.playerID) || p.playerType != PlayerType.Bot)
                 {
                     continue;
                 }
@@ -190,20 +200,20 @@ namespace BoomerangFuOnline.UI
         private void DumpPlayers()
         {
             var gm = Singleton<GameManager>.Instance;
-            if (gm == null)
+            if (!gm || !Session.WorldReady || gm.players.Count == 0) return;
+            GUILayout.Space(6);
+            GUILayout.Label("场内坐标（按房间编号）");
+            for (int slot = 0; slot < SlotMap.MaxSlots; slot++)
             {
-                GUILayout.Label("  游戏还没启动");
-                return;
-            }
-            for (int i = 0; i < gm.players.Count; i++)
-            {
-                var p = gm.players[i];
-                if (p == null)
+                int id = Session.Role == NetRole.Client ? SlotMap.Mirror(slot) : slot;
+                if (id < 0) continue;
+                foreach (var p in gm.players)
                 {
-                    continue;
+                    if (!p || p.playerID != id) continue;
+                    string name = p.character ? CharacterNames.Get(p.character.characterType) : "未选择";
+                    GUILayout.Label($"  P{slot + 1} {name} @ {p.transform.position}");
+                    break;
                 }
-                string name = p.character ? CharacterNames.Get(p.character.characterType) : "未选择";
-                GUILayout.Label($"  #{p.playerID} {p.playerType} {name} @ {p.transform.position}");
             }
         }
     }

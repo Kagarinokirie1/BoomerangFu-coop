@@ -233,7 +233,8 @@ namespace BoomerangFuOnline.Runtime
         /// </summary>
         public static RemoteInputSource Attach(Player player)
         {
-            if (player.playerType != PlayerType.Bot || Plugin.Instance?.Session?.IsLocal(player.playerID) == true)
+            if (player.playerType != PlayerType.Bot || Plugin.Instance?.Session?.IsLocal(player.playerID) == true ||
+                Plugin.Instance?.Session?.HostCpu(player.playerID) == true)
                 return null;
             var rewired = player.GetComponent<RewiredController>();
             if (rewired != null)

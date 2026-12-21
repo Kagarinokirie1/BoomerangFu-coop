@@ -27,12 +27,16 @@ namespace BoomerangFuOnline.Runtime
 
         internal static void CheckSelection(OnlineSession session)
         {
-            for (int i = 0; i < session.LocalCount; i++)
+            for (int i = 0; i < SlotMap.MaxSlots; i++)
             {
+                if (!session.CanEditSeat(i)) continue;
+                if (Hats[i] != HatType.None && !CanPickHat(Characters[i], Hats[i], session.HostCpu(i)))
+                    Hats[i] = HatType.None;
                 var next = (CharacterType)session.ChooseCharacter((int)Characters[i]);
                 if (next == CharacterType.None || Characters[i] == next) continue;
                 Plugin.Log.LogInfo($"[共同角色] 本机 {i + 1} 的 {Characters[i]} 未共同解锁，改选 {next}");
                 Characters[i] = next;
+                Hats[i] = HatType.None;
             }
         }
 

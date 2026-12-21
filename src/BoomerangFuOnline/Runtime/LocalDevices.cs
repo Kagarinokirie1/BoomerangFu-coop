@@ -75,13 +75,19 @@ namespace BoomerangFuOnline.Runtime
             {
                 Selected[i] = Selected[i + 1];
                 QuickMatch.Characters[i] = QuickMatch.Characters[i + 1];
+                QuickMatch.Hats[i] = QuickMatch.Hats[i + 1];
             }
             Selected[session.LocalCount] = 0;
+            QuickMatch.Hats[session.LocalCount] = HatType.None;
         }
 
         // 金镖双人专项在无手柄时复用真实键盘分配，只在输入采样阶段屏蔽外部按键。
         private static bool TestKeyboards => ScenarioCheck.GoldVisual &&
             ReInput.controllers.joystickCount == 0 && Plugin.Instance.Session.LocalCount <= 2;
+
+        // 仅隔离桌面的双人金镖演练模拟两套映射，不写原版选项。
+        private static bool SplitKeyboard => Singleton<SettingsManager>.Instance.GameOptions.secondKeyboardAllowed ||
+            (TestKeyboards && Plugin.Instance.Session.LocalCount == 2);
 
         private static void Scan()
         {
@@ -99,7 +105,7 @@ namespace BoomerangFuOnline.Runtime
                         foreach (var map in input.maps.GetMaps(ControllerType.Keyboard, 0))
                             if (map.categoryId == SettingsManager.Rewired_MapID_Keyboard_One ||
                                 map.categoryId == SettingsManager.Rewired_MapID_Keyboard_Two) layouts++;
-                        Plugin.Log.LogInfo($"[设备扫描] Rewired={player.id} 手柄={input.joystickCount} 键盘={input.hasKeyboard} 键盘映射={layouts} 允许双键盘={options.secondKeyboardAllowed}");
+                        Plugin.Log.LogInfo($"[设备扫描] Rewired={player.id} 手柄={input.joystickCount} 键盘={input.hasKeyboard} 键盘映射={layouts} 允许双键盘={options.secondKeyboardAllowed} 演练分键={SplitKeyboard}");
                     }
                     if (!TestKeyboards)
                     {
@@ -113,7 +119,7 @@ namespace BoomerangFuOnline.Runtime
                     Sources.Add(new Source { Key = pad.id + 1, Player = player, Type = Device.Joystick,
                         Label = $"手柄 {pad.id + 1}" });
                 }
-                else if (input.joystickCount == 0 && keys < (options.secondKeyboardAllowed ? 2 : 1))
+                else if (input.joystickCount == 0 && keys < (SplitKeyboard ? 2 : 1))
                 {
                     int category = keys == 0 ? SettingsManager.Rewired_MapID_Keyboard_One : SettingsManager.Rewired_MapID_Keyboard_Two;
                     foreach (var map in input.maps.GetMaps(ControllerType.Keyboard, 0))
@@ -144,7 +150,7 @@ namespace BoomerangFuOnline.Runtime
             if (!Keyboards.ContainsKey(player)) Keyboards.Add(player, input.hasKeyboard);
             input.hasKeyboard = source.Type != Device.Joystick;
             if (!input.hasKeyboard) return;
-            bool split = Singleton<SettingsManager>.Instance.GameOptions.secondKeyboardAllowed;
+            bool split = SplitKeyboard;
             foreach (var map in input.maps.GetMaps(ControllerType.Keyboard, 0))
             {
                 bool first = map.categoryId == SettingsManager.Rewired_MapID_Keyboard_One;
